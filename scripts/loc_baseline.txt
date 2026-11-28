@@ -259,12 +259,15 @@
 # noise: twice the error on the native slice): cacheon +78/-71 (+7; deletes the dead `contract` plumbing and the
 # unread usd_per_gpu_hr, gpus and ideal_cached outputs of api_revenue), docs +12/-3 (+9), scripts +8/-6 (+2) and
 # these 6 notes, tests +76/-31 (+45; two regression scopes on one shared token-slice fixture, three hand-built).
+# Version 24 pays a candidate for its slower lifetime (pristine T judges only the last lifetime's text, so the mean
+# paid half the gain of an unjudged fast lifetime): cacheon +3/-1 (+2), docs +5, tests +9, +3 notes. No deletion
+# was available; next: the AIPerf/ReplayBridge path named above, once every arena replays multi_turn_tokens.
 (root) 1164
 .github 338
-cacheon 94124
+cacheon 94126
 cacheon_kernels 936
 dashboard 4421
-docs 13721
+docs 13726
 examples 649
-scripts 4877
-tests 15275
+scripts 4880
+tests 15284

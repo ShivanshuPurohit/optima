@@ -89,6 +89,11 @@ same single-lane boot statistics without changing policies 20–23:
   (`service_revenue_zero`). Each load's 95th-percentile TTFT is hard-gated at
   `contract.ttft_bound_s` (`service_ttft_not_met`) on both `open_reference` and
   candidate reads.
+- A candidate's speedup is its slower lifetime's ratio against the reference
+  mean, with that lifetime's variance. Pristine T judges only the last
+  lifetime's text, so the mean of both paid half the gain of a lifetime that
+  was fast because nothing judged it. The per-load guard, the attainment bound
+  and the per-load gates still pool both lifetimes.
 - `decode_p10_floors` enforces a hard 10th-percentile per-user decode floor per
   load (`service_tail_floor_not_met`) so a candidate cannot sacrifice slow-tail
   users to lift the median.

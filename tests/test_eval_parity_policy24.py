@@ -137,6 +137,15 @@ def test_api_revenue_ideal_cache_billing_and_policy24_gates():
                              prices=prices, itl_bound_s=0.5, decode_p10_floors={4: 90.0})
     assert v_tail.decision is SpeedStageDecision.FAIL and "service_tail_floor_not_met" in v_tail.detail
 
+    # A candidate is paid for its slower lifetime: a fast lifetime beside an honest one earns the honest ratio.
+    def ratio(*ends: int) -> float:
+        reads = tuple(make_read("candidate", 2 + b, end_ns=end, itl_ns=100_000_000) for b, end in enumerate(ends))
+        return reference_grade(reads, stock, contract, work, window_noise=0.01, boot_noise=0.01, error_rate=0.05,
+                               boots=2, attainment_tolerance=0.1, attainment_margin=0.05, prices=prices).ratio
+
+    fast, honest = 1_300_000_000, 1_500_000_000
+    assert ratio(fast, honest) == ratio(honest, fast) == ratio(honest, honest) < ratio(fast, fast)
+
     # Candidate breaching TTFT p95 (> 2.0s) fails service_ttft_not_met.
     slow_ttft = tuple(
         LoadRead(

@@ -392,7 +392,9 @@ def reference_grade(
         raise ServiceEvidenceError("reference comparison exceeds its sealed boots")
     reference_mean = math.fsum(row[0] for row in stock) / len(stock)
     reference_variance = math.fsum(row[1] for row in stock) / len(stock) ** 2
-    estimate, se = _contrast(stock, terms)
+    # Version 24 pays a candidate for its slower lifetime. Pristine T judges only the last lifetime's text, so the mean
+    # paid half the gain of a lifetime that was fast because nothing judged it (readiness review, owner 2026-11-28).
+    estimate, se = _contrast(stock, [max(terms)] if prices is not None else terms)
     share = 0.8 if look == boots else 0.1 if look == boots - 1 else 0.05
     z = NormalDist().inv_cdf(1 - error_rate * share)
     ratio, required, lower = math.exp(estimate), math.exp(z * se), math.exp(estimate - z * se)
