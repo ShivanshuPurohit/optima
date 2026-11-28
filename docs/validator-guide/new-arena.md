@@ -249,6 +249,12 @@ sh /path/to/workers/<tag>/recovery-operator/twin_<slug>.sh /data/<arena> <tag> s
 sh /path/to/workers/<tag>/recovery-operator/twin_<slug>.sh /data/<arena> <tag> status
 ```
 
+For a pair commissioned inside another pair's root, set `ROOT=<root tag>` and
+use the root's copy of the script. A single-engine lane (policies 23 and 24)
+measures its stock reference on its first twin request, which ends
+`NO_DECISION`; measure every lane's reference this way before the pair
+connects, because a first claim that measures it parks that miner's row.
+
 A PD (policy 21) pair measures its stock reference here: the first two twin
 requests each measure one stock pair and end `NO_DECISION`, and the third
 reads its bundle against the completed reference. A connected pair would hold

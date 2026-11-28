@@ -262,12 +262,17 @@
 # Version 24 pays a candidate for its slower lifetime (pristine T judges only the last lifetime's text, so the mean
 # paid half the gain of an unjudged fast lifetime): cacheon +3/-1 (+2), docs +5, tests +9, +3 notes. No deletion
 # was available; next: the AIPerf/ReplayBridge path named above, once every arena replays multi_turn_tokens.
+# Inkling's sealed floors and quality limits from the H200 stock lifetimes and the six-lifetime teacher panel
+# (three two-sided metrics at a 2-nat tail on 128 turns; the merged limits on 32 turns left a residual shift of
+# 0.03 unresolved, these 0.012), the sealer's tail_rate, and the twin's ROOT for pairs inside another root:
+# docs +61/-1 (+60, the measured tables), examples +29/-14 (+15; deletes the README's copy of the agent-trace
+# numbers), scripts +4/-2 (+2) and these 5 notes. Next deletion as above.
 (root) 1164
 .github 338
 cacheon 94126
 cacheon_kernels 936
 dashboard 4421
-docs 13726
-examples 649
-scripts 4880
+docs 13786
+examples 664
+scripts 4887
 tests 15284

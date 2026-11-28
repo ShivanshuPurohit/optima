@@ -6,9 +6,9 @@
   "tensor_parallel_size": 2,
   "replay_load": [6, 8],
   "load_sessions": {"6": 48, "8": 115},
-  "decode_floors": {"6": "150", "8": "95"},
-  "decode_p10_floors": {"6": "45", "8": "32"},
-  "itl_bound_s": "5.5",
+  "decode_floors": {"6": "170", "8": "112"},
+  "decode_p10_floors": {"6": "59", "8": "23"},
+  "itl_bound_s": "6.5",
   "api_prices": {
     "input_per_m": "0.075",
     "cached_input_per_m": "0.015",
@@ -34,17 +34,23 @@
   "quality": {
     "algorithm_id": "teacher-familywise-upper-bound-v1",
     "familywise_z": "2",
-    "select_count": 32,
-    "nll_tail_threshold": "5",
+    "select_count": 128,
+    "nll_tail_threshold": "2",
     "limits": {
       "entropy_residual": {
         "stock_envelope": "0.12",
-        "candidate_delta": "0.065",
+        "candidate_delta": "0.02",
         "two_sided": true
       },
       "tail_excess_nll": {
+        "stock_envelope": "0.18",
+        "candidate_delta": "0.075",
+        "two_sided": true
+      },
+      "tail_rate": {
         "stock_envelope": "0.12",
-        "candidate_delta": "0.08"
+        "candidate_delta": "0.035",
+        "two_sided": true
       }
     }
   },

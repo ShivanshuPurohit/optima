@@ -107,7 +107,10 @@ same single-lane boot statistics without changing policies 20–23:
   (`.lower_bound`) to inflate draft acceptance. The candidate's
   `entropy_residual` bound is on the mean over graded tokens: each selected
   prompt counts by its token count, because speed is earned per generated token
-  and one vote per prompt lets short turns set the noise.
+  and one vote per prompt lets short turns set the noise. A mean alone can be
+  balanced: sharpened sampling offset by a few improbable tokens reads zero. An
+  arena therefore also seals `tail_rate` and `tail_excess_nll` two-sided at a
+  low tail threshold, where sharpening shows as the missing tail.
 
 The exact thresholds come from a frozen `CalibrationManifest` bound to the
 measured reference, arena, runtime, model, hardware, workload, and verifier.

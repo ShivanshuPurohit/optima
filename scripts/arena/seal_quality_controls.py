@@ -19,7 +19,7 @@ def _read(path, threshold):
         nll = [-token[0] for token in toks]
         if key in prompts or not nll or any(not math.isfinite(x) or x < 0 for x in nll):
             raise ValueError(f"{path}: malformed teacher control")
-        entry = {"tokens": len(nll), "mean_nll": statistics.mean(nll),
+        entry = {"tokens": len(nll), "mean_nll": statistics.mean(nll), "tail_rate": statistics.mean(x > threshold for x in nll),
                  "tail_excess_nll": statistics.mean(max(0, x - threshold) for x in nll)}
         if len(toks[0]) >= 3:
             ent = [token[2] for token in toks]

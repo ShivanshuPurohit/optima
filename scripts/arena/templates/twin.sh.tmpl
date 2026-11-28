@@ -5,9 +5,11 @@
 # usage: twin_@SLUG@.sh SHARED TAG serve               start pod-serve in tmux (refuses a second one for this pair)
 #        twin_@SLUG@.sh SHARED TAG submit BUNDLE NAME  copy BUNDLE (a control dir) to a 0700 copy and inject one request
 #        twin_@SLUG@.sh SHARED TAG status              pod-serve pid, spool counts, service log tail
+# ROOT=<tag> names the root a further pair was commissioned inside; a first claim that measures such a lane's stock
+# reference parks its miner's row NO_DECISION (2026-11-26), so the twin measures it before the pair connects.
 set -eu
 SHARED=$1; TAG=$2; CMD=$3
-W=$SHARED/workers/$TAG; STAGE=$W/node/pair-$TAG; R=$STAGE/remote-worker; SRC=$W/build/src
+W=$SHARED/workers/${ROOT:-$TAG}; STAGE=$W/node/pair-$TAG; R=$STAGE/remote-worker; SRC=$W/build/src
 PY=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["controller_python"])' "$SHARED/bootstrap-complete.json")
 SERVICE=$STAGE/worker-bootstrap/bin/remote_worker_service.py; REQ=$W/operator/req_@SLUG@.py; SESSION=cacheon-@SLUG@-pair-$TAG
 CLIENT=$(python3 -c "import json,sys; sets=@CLIENT_SETS@; lane=','.join(map(str, json.load(open(sys.argv[1]))['lane']['devices'])); print(','.join(map(str, sets[lane])))" "$STAGE/ready-receipt.json")
