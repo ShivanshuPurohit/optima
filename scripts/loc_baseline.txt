@@ -267,12 +267,16 @@
 # 0.03 unresolved, these 0.012), the sealer's tail_rate, and the twin's ROOT for pairs inside another root:
 # docs +61/-1 (+60, the measured tables), examples +29/-14 (+15; deletes the README's copy of the agent-trace
 # numbers), scripts +4/-2 (+2) and these 5 notes. Next deletion as above.
+# The dashboard lists results measured on a retired scale at the operator's estimate for the current one (a
+# commission that changes what the speedup measures re-times only the last winner; Inkling's 2.15x winner reads
+# 1.4x under policy 24 while earlier rows still listed 1.7x to 2.1x): dashboard +56/-7 (+49), tests +22/-4 (+18),
+# and these 4 notes. No deletion was available; next deletion as above.
 (root) 1164
 .github 338
 cacheon 94126
 cacheon_kernels 936
-dashboard 4421
+dashboard 4470
 docs 13786
 examples 664
-scripts 4887
-tests 15284
+scripts 4891
+tests 15302
