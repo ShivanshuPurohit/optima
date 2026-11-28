@@ -839,12 +839,16 @@ def score_reference_quality(
     z = float(decimal_value(calibration.familywise_z))
     if not math.isfinite(z) or not 0 < z <= 10:
         raise ReferenceQualityError("familywise z is nonfinite or outside (0, 10]")
+    tokens = statistics.fmean(prompt.candidate.teacher_nll.token_count for prompt in evidence.prompts)
     for policy in calibration.quality_metrics:
         triplets = [_metric(prompt, policy) for prompt in evidence.prompts]
         if policy.name == "entropy_residual":
             # Exact martingale difference D_t = -log p_t(y_t) - H(p_t): E[D_t | prefix] = 0 regardless of branch.
-            regressions = [candidate for _baseline, candidate, _control in triplets]
-            collapse = [-candidate for _baseline, candidate, _control in triplets]
+            # A prompt counts by its graded tokens, so the bound is on the mean over tokens: speed is earned per
+            # token, and one vote per prompt let short turns set the noise (native slice, 2026-11-28: 2x the error).
+            regressions = [candidate * prompt.candidate.teacher_nll.token_count / tokens
+                           for prompt, (_baseline, candidate, _control) in zip(evidence.prompts, triplets, strict=True)]
+            collapse = [-value for value in regressions]
         else:
             regressions = ([candidate - baseline for baseline, candidate, _control in triplets]
                            if policy.direction == "lower" else

@@ -821,7 +821,10 @@ Optional `flush_each_load: true` flushes device and host caches before every loa
 so lower loads do not inherit cached KV from earlier loads. Optional
 `load_sessions` maps each active concurrency `L` to an explicit resident session
 count `S >= L`, decoupling per-user interactive load from resident KV/HiCache
-pressure. Pre-tokenized `multi_turn_tokens` slices (`eval/multiturn_replay.py`)
+pressure. Each load then replays its own sessions, consecutive in the sealed order
+from the highest load down, so the slice holds at least the sum of the counts and
+no conversation opens at two loads: state a bundle keeps outside the flushed
+cache finds no prefix to reuse. Pre-tokenized `multi_turn_tokens` slices (`eval/multiturn_replay.py`)
 replay directly over the isolated session exchange without an external HTTP
 client, and optional `feedback_turns: true` appends each turn's actual generated
 output tokens into turn `t+1` so finish-time cache exploits cannot bypass real

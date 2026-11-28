@@ -55,10 +55,8 @@ def _stock_speed_noise(path):
         costs = {}
         for r in reads.incumbent[i * count:(i + 1) * count]:
             work = reads.work(r.load)
-            cost = _read_cost(
-                r, work, steady_span=policy.steady_span, cold_span=bool(policy.cold_span),
-                prices=policy.api_prices, contract=policy.contract,
-            )
+            cost = _read_cost(r, work, steady_span=policy.steady_span, cold_span=bool(policy.cold_span),
+                              prices=policy.api_prices)
             costs.setdefault(r.load, []).append(cost)
         boots.append(statistics.mean(math.log(statistics.mean(v)) for v in costs.values()))
     stock = witness["goodput"]["value"]["incumbent"][:reads.reference_boots * count]
@@ -88,10 +86,14 @@ def measure(files, policy, speed_witness):
         checks = []
         for offset in (0, size):
             bounds = {}
+            panel = order[offset:offset + size]
+            tokens = statistics.mean(values[key]["tokens"] for key in panel)
             for name in policy["limits"]:
-                deltas = ([values[key][name] for key in order[offset:offset + size]]
+                # As score_reference_quality grades it: a candidate's residual counts each prompt by its graded
+                # tokens, the stock envelope by prompt.
+                deltas = ([values[key][name] * (1 if arm == "stock" else values[key]["tokens"] / tokens) for key in panel]
                           if name == "entropy_residual" else
-                          [values[key][name] - reference[key][name] for key in order[offset:offset + size]])
+                          [values[key][name] - reference[key][name] for key in panel])
                 scored = list(map(abs, deltas)) if arm == "stock" else deltas
                 low, high = _interval(scored, z)
                 limit = float(policy["limits"][name]["stock_envelope" if arm == "stock" else "candidate_delta"])

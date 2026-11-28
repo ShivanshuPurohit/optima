@@ -253,12 +253,18 @@
 # 2.1454 policy-23 crown measures near 1.40 under policy 24: carried, the bar was 2.1776 and every PASS under
 # 2.1454 was held lost_potential): cacheon +43/-31 (+12), docs +18/-4 (+14), tests +13/-6 (+7), +4 notes. No
 # deletion was available; next: the unused `contract` argument of effective_revenue_summary and its plumbing.
+# Sealed load_sessions give each load its own consecutive sessions (a lower load that replayed the top load's
+# first conversations let state kept outside the flushed cache carry opening prefixes across loads), and the
+# candidate entropy-residual bound is on the mean over graded tokens (one vote per prompt let short turns set the
+# noise: twice the error on the native slice): cacheon +78/-71 (+7; deletes the dead `contract` plumbing and the
+# unread usd_per_gpu_hr, gpus and ideal_cached outputs of api_revenue), docs +12/-3 (+9), scripts +8/-6 (+2) and
+# these 6 notes, tests +76/-31 (+45; two regression scopes on one shared token-slice fixture, three hand-built).
 (root) 1164
 .github 338
-cacheon 94117
+cacheon 94124
 cacheon_kernels 936
 dashboard 4421
-docs 13712
+docs 13721
 examples 649
-scripts 4869
-tests 15230
+scripts 4877
+tests 15275

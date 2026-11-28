@@ -49,6 +49,29 @@ def _batch_ev(output_ids: tuple[int, ...]):
     return BatchEvidence((PromptEvidence(output_ids, ((),) * len(output_ids), 2),))
 
 
+def _token_slice(root: Path, firsts: tuple[int, ...]) -> Path:
+    """Seal one two-turn feedback session per first prompt token and return the manifest path."""
+    (root / "sessions").mkdir()
+    digest, rows = hashlib.sha256(), []
+    for index, first in enumerate(firsts):
+        name = f"{index:03d}_sess{index}.json"
+        body = json.dumps({"id": f"sess{index}", "turns": [
+            {"prompt_ids": [first, 20], "out_len": 2, "asst_len": 2, "think_time": 0.0},
+            {"prompt_ids": [first, 20, 77, 78, 99], "delta_ids": [99], "out_len": 2, "asst_len": 2, "think_time": 5.0},
+        ]}, separators=(",", ":")).encode()
+        (root / "sessions" / name).write_bytes(body)
+        digest.update(name.encode() + body)
+        rows.append({"id": f"sess{index}", "n_main_total": 2, "start": 0, "k": 2, "groups": 0, "inner": 0,
+                     "cold_prefix": 2, "peak": 5, "new_input": 3, "reused_input": 4, "output": 4,
+                     "inner_input": 0, "inner_output": 0, "recorded_span_s": 5.0})
+    (root / "manifest.json").write_text(json.dumps({
+        "dataset": "test", "revision": "v1", "loader": "multi_turn_tokens", "rules": {"seed": 1}, "rejected": {},
+        "dir": "sessions", "files": len(rows), "order": "sorted filename = sealed order",
+        "sha256_of_named_files": digest.hexdigest(), "sessions": rows,
+    }))
+    return root / "manifest.json"
+
+
 def test_host_token_clock_verifies_step_tokens_and_penalizes_dropped_steps():
     req = _batch_req(6)
     ev = _batch_ev((10, 11, 12, 13, 14, 15))
@@ -136,8 +159,7 @@ def test_api_revenue_ideal_cache_billing_and_policy24_gates():
 
     # Zero completed revenue returns inf cost (and FAIL verdict) rather than raising.
     err_turn = TurnRecord("s0", "main", 0, base, base, base + 5_000_000_000, base + 15_000_000_000, 10_000, 200, "error", 0, 5_000_000_000, 9_000)
-    cost, usd_hr = effective_revenue_summary([err_turn], 15.0, prices=prices, contract=contract, gpus=2)
-    assert cost == float("inf") and usd_hr == 0.0
+    assert effective_revenue_summary([err_turn], 15.0, prices) == float("inf")
 
     # Historical Policy 21 omits new Policy 24 optional wire keys.
     legacy = GoodputPolicy(ServiceContract(2.0, 100.0, 0.8), 1.0, 0.01, 0.1, 0.05, error_rate=0.05, boot_noise=0.01)
@@ -173,23 +195,7 @@ def test_orq4_per_role_input_ids_and_cross_process_feedback_reconstruction(tmp_p
     assert b4[:4] == ROLE_TOKEN_REQUEST_MAGIC and decode_reference_request(b4) == r4
 
     # Cross-process deterministic reconstruction of feedback turn inputs from sealed slice + retained outputs.
-    sdir = tmp_path / "sessions"
-    sdir.mkdir()
-    trace = {"id": "sess0", "turns": [
-        {"prompt_ids": [10, 20], "out_len": 2, "asst_len": 2, "think_time": 0.0},
-        {"prompt_ids": [10, 20, 77, 78, 99], "delta_ids": [99], "out_len": 2, "asst_len": 2, "think_time": 5.0},
-    ]}
-    body = json.dumps(trace, separators=(",", ":")).encode()
-    (sdir / "000_sess0.json").write_bytes(body)
-    dig = hashlib.sha256(b"000_sess0.json" + body).hexdigest()
-    (tmp_path / "manifest.json").write_text(json.dumps({
-        "dataset": "test", "revision": "v1", "loader": "multi_turn_tokens", "rules": {"seed": 1}, "rejected": {},
-        "dir": "sessions", "files": 1, "order": "sorted filename = sealed order", "sha256_of_named_files": dig,
-        "sessions": [{"id": "sess0", "n_main_total": 2, "start": 0, "k": 2, "groups": 0, "inner": 0,
-                      "cold_prefix": 2, "peak": 5, "new_input": 3, "reused_input": 4, "output": 4,
-                      "inner_input": 0, "inner_output": 0, "recorded_span_s": 5.0}],
-    }))
-    manifest = load_slice_manifest(tmp_path / "manifest.json")
+    manifest = load_slice_manifest(_token_slice(tmp_path, (10,)))
     rebuilt = reconstruct_turn_inputs(manifest, 1, {("sess0", 0): (500, 501), ("sess0", 1): (600, 601)}, feedback=True)
     assert rebuilt[("sess0", 0)] == (10, 20)
     assert rebuilt[("sess0", 1)] == (10, 20, 500, 501, 99)
@@ -566,6 +572,56 @@ def test_ore3_teacher_entropy_protocol_and_martingale_scoring():
     corrupt = score_reference_quality(_ev("0.42", "0.3"), calibration=manifest, expected_context=ctx)
     assert corrupt.decision == "FAIL" and "entropy_residual" in corrupt.failed_metrics
 
+    # A prompt counts by its graded tokens. Three short turns reading +0.01 do not offset one long turn sharpened
+    # by 0.03: one vote per prompt averaged to 0 and passed, the mean over the 1,030 tokens is -0.029.
+    def _sized(index: int, tokens: int, cand_nll: str) -> PromptQualityEvidence:
+        def _roll(nll: str) -> RolloutQualityEvidence:
+            return RolloutQualityEvidence(
+                TeacherNLLEvidence(tokens, f"{float(nll) * tokens:g}", nll, 0, "0", f"{0.3 * tokens:g}"),
+                None, HiddenTaskEvidence("0", 0),
+            )
+        return PromptQualityEvidence(f"{index:064x}", _roll("0.3"), _roll(cand_nll), _roll("0.3"), 5, tokens)
+
+    def _panel(long_tokens: int) -> ReferenceQualityEvidence:
+        prompts = (*(_sized(i, 10, "0.31") for i in range(1, 4)), _sized(4, long_tokens, "0.27"))
+        return ReferenceQualityEvidence(
+            reference_manifest_digest=d, calibration_digest=manifest.digest,
+            raw_evidence_digest=d, prompts=prompts, hidden_tasks_present=False,
+        )
+
+    assert score_reference_quality(_panel(10), calibration=manifest, expected_context=ctx).decision == "PASS"
+    blended = score_reference_quality(_panel(1000), calibration=manifest, expected_context=ctx)
+    assert blended.decision == "FAIL" and "entropy_residual.lower_bound" in blended.failed_metrics
+
+
+def test_sealed_load_sessions_replay_disjoint_conversations(tmp_path: Path):
+    """Each sealed load replays its own sessions, so nothing a bundle keeps from one load opens the next."""
+    from cacheon.eval.agent_replay import AgentReplayPlan
+    from cacheon.eval.agent_slice import SliceManifestError
+    from cacheon.eval.goodput_runtime import _work
+    from cacheon.eval.qualification_trajectories import prompt_pool
+
+    manifest = _token_slice(tmp_path, tuple(range(5)))
+
+    def plan(load_sessions):
+        return AgentReplayPlan(manifest, (2, 1), tmp_path / "aiperf", tmp_path, tmp_path / "rep",
+                               ServiceContract(100.0, 3.0, 0.8), "incumbent", 1, "p", quality_every_load=True,
+                               flush_each_load=True, load_sessions=load_sessions, feedback_turns=True)
+
+    replay = plan(((2, 3), (1, 2)))
+    upper, lower_roots = ("sess0", "sess1", "sess2"), ("sess3", "sess4")
+    assert [(replay.session_start(load), replay.turns_at(load), tuple(replay.work_at(load))) for load in (2, 1)] == [
+        (0, 6, upper), (3, 4, lower_roots)]
+    work = _work(replay)
+    assert len(work["expected"]) == 5 and dict(work["load_roots"]) == {2: upper, 1: lower_roots}
+    assert len(prompt_pool(replay)) == 10
+    lower = {(f"sess{i}", turn): (50, 51) for i in (3, 4) for turn in (0, 1)}
+    rebuilt = reconstruct_turn_inputs(replay.slice, 2, lower, feedback=True, start=3)
+    assert set(rebuilt) == set(lower) and rebuilt[("sess4", 1)] == (4, 20, 50, 51, 99)
+    # The slice must hold every load's own sessions: 3 + 3 exceeds its 5.
+    with pytest.raises(SliceManifestError):
+        plan(((2, 3), (1, 3)))
+
 
 def test_policy24_single_engine_crossover_plan_accepts_version_24(tmp_path: Path):
     """Policy 24 shares Policy 23's single-engine lane topology (not PD pair); regression for == 23 check."""
@@ -583,18 +639,7 @@ def test_policy24_single_engine_crossover_plan_accepts_version_24(tmp_path: Path
     from cacheon.eval.service_capacity import ServiceContract
     from cacheon.stack_identity import canonical_digest
 
-    sdir = tmp_path / "sessions"; sdir.mkdir()
-    body = json.dumps({"id": "s0", "turns": [{"prompt_ids": [1, 2], "out_len": 4, "asst_len": 4, "think_time": 0.0}]}, separators=(",", ":")).encode()
-    (sdir / "000_s0.json").write_bytes(body)
-    manifest_p = tmp_path / "manifest.json"
-    manifest_p.write_text(json.dumps({
-        "dataset": "t", "revision": "v1", "loader": "multi_turn_tokens", "rules": {"seed": 1}, "rejected": {},
-        "dir": "sessions", "files": 1, "order": "sorted filename = sealed order",
-        "sha256_of_named_files": hashlib.sha256(b"000_s0.json" + body).hexdigest(),
-        "sessions": [{"id": "s0", "n_main_total": 1, "start": 0, "k": 1, "groups": 0, "inner": 0,
-                      "cold_prefix": 2, "peak": 6, "new_input": 2, "reused_input": 0, "output": 4,
-                      "inner_input": 0, "inner_output": 0, "recorded_span_s": 0.0}],
-    }))
+    manifest_p = _token_slice(tmp_path, (1,))
     tok_dir = tmp_path / "tok"; tok_dir.mkdir()
     aiperf = tmp_path / "aiperf"; aiperf.write_text("#!/bin/sh\n"); aiperf.chmod(0o755)
     tree_dir = tmp_path / "tree"; tree_dir.mkdir()

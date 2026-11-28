@@ -99,7 +99,10 @@ same single-lane boot statistics without changing policies 20–23:
   `entropy_residual` ($-\log p_t(y_t) - H(p_t)$) calibration
   (`MetricCalibration(..., two_sided=True)`) so Pristine `T` rejects both
   degraded outputs and greedy/logit-sharpening cheats that lower teacher NLL
-  (`.lower_bound`) to inflate draft acceptance.
+  (`.lower_bound`) to inflate draft acceptance. The candidate's
+  `entropy_residual` bound is on the mean over graded tokens: each selected
+  prompt counts by its token count, because speed is earned per generated token
+  and one vote per prompt lets short turns set the noise.
 
 The exact thresholds come from a frozen `CalibrationManifest` bound to the
 measured reference, arena, runtime, model, hardware, workload, and verifier.

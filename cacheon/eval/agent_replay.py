@@ -67,6 +67,9 @@ class AgentReplayPlan:
     flush_each_load: bool = False
     # Optional per-load resident session counts ``((load, sessions), ...)`` decoupling active concurrency L from
     # resident KV pressure S (e.g. L=10 active streams across S=60 paused sessions past the device KV pool).
+    # Each load then replays its own sessions, consecutive in the slice in sealed load order: a lower load that
+    # replayed the top load's first conversations let state kept outside the flushed cache carry their opening
+    # prefixes from one load into the next (readiness review 2026-11-28, exploit surface 2; owner 2026-11-28).
     load_sessions: tuple[tuple[int, int], ...] = ()
     # Append each completed turn's actual generated output into turn t+1 (closes finish-checkpoint skip exploits).
     feedback_turns: bool = False
@@ -87,10 +90,12 @@ class AgentReplayPlan:
                 or any(type(row) is not tuple or len(row) != 2 or type(row[0]) is not int
                        or type(row[1]) is not int or row[1] < row[0] for row in self.load_sessions)
                 or set(row[0] for row in self.load_sessions) != set(self.loads)
-                or len(self.load_sessions) != len(self.loads)):
-                raise ValueError("load_sessions must map each sealed load to resident sessions >= load")
-        for load in self.loads:
-            manifest.expected_work(dict(self.load_sessions).get(load, load))
+                or len(self.load_sessions) != len(self.loads)
+                or manifest.loader != "multi_turn_tokens"):
+                raise ValueError("load_sessions must map each sealed load of a token slice to resident sessions >= load")
+        counts = dict(self.load_sessions)
+        for position, load in enumerate(self.loads):
+            manifest.expected_work(counts.get(load, load), sum(counts.get(earlier, 0) for earlier in self.loads[:position]))
         if self.arm not in ("incumbent", "candidate") or not self.lane or self.window < 1:
             raise ValueError("agent replay read identity is invalid")
         if type(self.windows) is not int or self.windows < 1:
@@ -121,6 +126,19 @@ class AgentReplayPlan:
             return dict(self.load_sessions)[load]
         return max(load, self.slice.max_load * load // self.loads[0])
 
+    def session_start(self, load: int) -> int:
+        """Slice position of the first session ``load`` replays: 0, or past every earlier load's own sessions."""
+        if not self.load_sessions:
+            return 0
+        return sum(self.sessions_at(earlier) for earlier in self.loads[:self.loads.index(load)])
+
+    def work_at(self, load: int) -> dict[str, tuple[int, int]]:
+        """The fixed work one window at ``load`` completes."""
+        return self.slice.expected_work(self.sessions_at(load), self.session_start(load))
+
+    def turns_at(self, load: int) -> int:
+        return self.slice.turns(self.sessions_at(load), self.session_start(load))
+
     def workload_identity(self) -> dict:
         """Bind the consumed bytes, root accounting and replay policy, not local paths."""
         contract_dict = {
@@ -134,7 +152,7 @@ class AgentReplayPlan:
             "slice": self.slice.digest, "dataset": self.slice.dataset,
             "revision": self.slice.revision,
             "rules_json": json.dumps(self.slice.rules, sort_keys=True, separators=(",", ":"), allow_nan=False),
-            "expected_work": {str(load): self.slice.expected_work(self.sessions_at(load)) for load in self.loads},
+            "expected_work": {str(load): self.work_at(load) for load in self.loads},
             "loads": list(self.loads),
             **({"load_sessions": {str(l): s for l, s in self.load_sessions}} if self.load_sessions else {}),
             "windows": self.windows,
@@ -538,7 +556,7 @@ def _record_load_read(
     if ordered:
         session.last_host_time = max(row.response_completed_at for row in ordered)
     read = LoadRead(plan.arm, plan.window, plan.lane, load, tuple(records))
-    rate = fixed_work_rate(read, current.expected_work(plan.sessions_at(load)))
+    rate = fixed_work_rate(read, current.expected_work(plan.sessions_at(load), plan.session_start(load)))
     output = plan.output_directory
     with (output / "turns.jsonl").open("x") as f:
         for record in records:

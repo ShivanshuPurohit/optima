@@ -54,14 +54,14 @@ class SliceManifest:
     def max_load(self) -> int:
         return len(self.sessions)
 
-    def expected_work(self, load: int) -> dict[str, tuple[int, int]]:
-        """Completed (main, inner) turns per root that the fixed work at ``load`` requires."""
-        if type(load) is not int or not 1 <= load <= self.max_load:
-            raise SliceManifestError(f"load {load!r} is outside the slice's 1..{self.max_load}")
-        return {s.id: (s.main_turns, s.inner_requests) for s in self.sessions[:load]}
+    def expected_work(self, load: int, start: int = 0) -> dict[str, tuple[int, int]]:
+        """Completed (main, inner) turns per root that the fixed work of ``load`` sessions from ``start`` requires."""
+        if type(load) is not int or type(start) is not int or start < 0 or not 1 <= load <= self.max_load - start:
+            raise SliceManifestError(f"load {load!r} from session {start!r} is outside the slice's 1..{self.max_load}")
+        return {s.id: (s.main_turns, s.inner_requests) for s in self.sessions[start:start + load]}
 
-    def turns(self, load: int) -> int:
-        return sum(main + inner for main, inner in self.expected_work(load).values())
+    def turns(self, load: int, start: int = 0) -> int:
+        return sum(main + inner for main, inner in self.expected_work(load, start).values())
 
 
 def load_slice_manifest(path: Path) -> SliceManifest:

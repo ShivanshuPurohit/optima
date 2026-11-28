@@ -42,7 +42,8 @@ def prompt_pool(replay) -> dict[str, int]:
 
 def _load_pool(replay, load: int) -> dict[str, int]:
     result = {}
-    for index, session in enumerate(replay.slice.sessions[:replay.sessions_at(load)]):
+    start = replay.session_start(load)
+    for index, session in enumerate(replay.slice.sessions[start:start + replay.sessions_at(load)], start):
         path = replay.slice.directory / f"{index:03d}_{session.id}.json"
         trace = json.loads(path.read_text())
         counts = [0, 0]
@@ -76,8 +77,7 @@ def _window(directory: Path, replay, load: int) -> Path:
 def _window_start(arm, replay, load: int) -> int:
     """Index of a load's first timed request in a lifetime: warm-up, the top load's warm windows, earlier loads."""
     first = arm.session_plan.warmup_count + arm.session_plan.replay.warm_windows * replay.slice.turns(replay.sessions)
-    return first + sum(replay.windows * replay.slice.turns(replay.sessions_at(earlier))
-                       for earlier in replay.loads[:replay.loads.index(load)])
+    return first + sum(replay.windows * replay.turns_at(earlier) for earlier in replay.loads[:replay.loads.index(load)])
 
 
 def _frame(prompt):
@@ -168,7 +168,7 @@ def stock_rollouts(evidence):
 
 def _timed_rows(execution, arm, replay, load: int):
     first = _window_start(arm, replay, load)
-    return execution.session.batches[first:first + replay.slice.turns(replay.sessions_at(load))]
+    return execution.session.batches[first:first + replay.turns_at(load)]
 
 
 def _matched(rows, compared, pool):
@@ -214,14 +214,14 @@ def create_controls(value, reference, candidate, candidate_directory, candidate_
     if replay.slice.loader == "multi_turn_tokens":
         role_maps = ({}, {}, {})
         for load in quality_loads(replay):
-            sessions = replay.sessions_at(load)
+            sessions, start = replay.sessions_at(load), replay.session_start(load)
             for role_map, joined in zip(role_maps, (stock, compared, control)):
                 outputs = {
                     (s.id, ordinal): tuple(joined[source_digest(replay, s.id, ordinal, None, load)].evidence.prompts[0].output_ids)
-                    for s in replay.slice.sessions[:sessions] for ordinal in range(s.main_turns)
+                    for s in replay.slice.sessions[start:start + sessions] for ordinal in range(s.main_turns)
                 }
                 for (root_id, ordinal), ids in reconstruct_turn_inputs(
-                    replay.slice, sessions, outputs, feedback=replay.feedback_turns,
+                    replay.slice, sessions, outputs, feedback=replay.feedback_turns, start=start,
                 ).items():
                     role_map[source_digest(replay, root_id, ordinal, None, load)] = ids
         result = []
@@ -286,7 +286,7 @@ def validate_controls(evidence, plan, stock_arm):
     for role, arm in enumerate((stock_arm, plan.candidate)):
         timed = {index for load in quality_loads(replay) for index in range(
             _window_start(arm, replay, load),
-            _window_start(arm, replay, load) + replay.slice.turns(replay.sessions_at(load)))}
+            _window_start(arm, replay, load) + replay.turns_at(load))}
         if {pair[role + 1] for pair in pairs} != timed:
             raise QualificationError("replay source pairs do not cover the timed requests exactly")
     joined = {key: (rows[0][b], rows[1][c]) for key, b, c in pairs}
