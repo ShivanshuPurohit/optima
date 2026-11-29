@@ -35,14 +35,14 @@ and the agent-trace runs behind the larger pools and the host tier.
 conversations, 12 turns each, rendered with the checkpoint's own chat template. A
 lifetime replays 115 of them at 8 streams and the other 48 at 6 streams, at temperature
 1, each turn's generated tokens fed into the next prompt and the caches flushed between
-the loads. No conversation opens at both loads.
+the loads. No conversation opens at both loads. `engine-config.json` sets
+`CACHEON_SEEDED_SAMPLING`, so every sampled token is the request's seeded pick and the
+`quality` limits include `pick_mismatch`.
 
-The floors come from stock alone, measured on all four lanes: each load's per-user
-decode p50 floor is 0.9 of the lowest stock lifetime, its p10 floor 0.8 of the lowest,
-and the stall bound 1.25 times the highest stock p99, rounded to half a second. A change
-of host, image or engine options re-measures them. The
-[results](../../../docs/results/inkling-2-mini-h200.md#policy-24-stock-lifetimes) list
-the stock lifetimes and the quality controls behind the `quality` limits.
+The floors come from stock alone, and a change of host, image or engine options
+re-measures them. The
+[results](../../../docs/results/inkling-2-mini-h200.md#policy-24-stock-lifetimes) give
+the rule, the stock lifetimes and the quality controls behind the `quality` limits.
 
 ## Development check
 
@@ -64,10 +64,9 @@ Three targets bind on this model:
 - `prefix_cache` binds the scheduler's tree cache.
 - `engine` binds the queue order and the listed scheduler decisions.
 
-The audit role grades every call of an audited node. On these requests the MoE identity
-control spent 17 of its 21 minutes there, so allow for that in the timeout. The
+The audit role grades every call of an audited node, so allow for it in the timeout. The
 [results](../../../docs/results/inkling-2-mini-h200.md#slot-checks) list each control's
-verdict.
+verdict and wall time.
 
 Build the qualification image from the repository root, then check a bundle:
 

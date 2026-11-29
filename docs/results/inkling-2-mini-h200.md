@@ -78,51 +78,51 @@ scored 0.70 rather than 0.
 
 ## Policy 24 stock lifetimes
 
-Measured 2026-11-28 UTC on a second eight-GPU H200 host (192 vCPUs, 2 TB of host
+Measured 2026-11-29 UTC on a third eight-GPU H200 host (192 vCPUs, 2 TB of host
 memory), four TP2 lanes at a time, in the qualification image with the arena's sealed
-engine options. The workload is the arena's sealed slice of 163 recorded coding-agent
-conversations of 12 turns, rendered with the checkpoint's chat template and replayed at
-temperature 1 with each turn's generated tokens fed into the next prompt. A lifetime
-replays 115 conversations at 8 streams, then 48 other conversations at 6 streams, with
-the caches flushed in between. One stock lifetime takes about 19 minutes: 3 to boot and
-16 to replay.
+engine options and workload: 163 recorded coding-agent conversations of 12 turns at
+temperature 1, each turn's generated tokens fed into the next prompt and every sampled
+token the request's seeded pick. A lifetime replays 115 conversations at 8 streams, then
+48 others at 6 streams, with the caches flushed in between. One stock lifetime takes
+about 19 minutes: 3 to boot from the runtime seed (12 without it) and 16 to replay.
 
 | Load | Stock lifetimes | Scored span | Per-user decode p50 | Decode p10 | TTFT p95 | Stall p99 |
 |---|---:|---|---|---|---|---|
-| 8 streams | 9 | 680 to 705 s | 124.7 to 130.8 tok/s | 29.1 to 32.6 tok/s | 2.26 to 2.44 s | 4.0 to 5.2 s |
-| 6 streams | 4 | 210.8 to 213.3 s | 189.6 to 192.1 tok/s | 74.2 to 85.7 tok/s | 1.78 to 1.84 s | 3.1 to 4.0 s |
+| 8 streams | 5 | 695 to 702 s | 120.2 to 125.3 tok/s | 29.4 to 31.9 tok/s | 2.38 to 2.46 s | 4.6 to 5.7 s |
+| 6 streams | 5 | 214.8 to 217.7 s | 176.1 to 185.1 tok/s | 71.2 to 81.0 tok/s | 1.76 to 1.94 s | 3.1 to 3.6 s |
 
-Across the nine lifetimes at 8 streams the span's log standard deviation is 1.0%, lanes
-and boots together; one lane repeated its own span within 1.3%.
+The span's log standard deviation across the five is 0.4% at 8 streams and 0.6% at 6. The
+previous image, which samples without the request's seed, ran 2.4% and 1.5% shorter.
 
-The sealed floors follow from the lowest stock lifetime: decode p50 at 0.9 of it (112
-tok/s at 8 streams, 170 at 6), decode p10 at 0.8 of it (23 and 59), and the stall bound
-at 1.25 times the highest stock p99, rounded to half a second (6.5 s). The 3 s TTFT bound
-is the service contract's; stock's highest p95 is 2.44 s.
+The sealed floors follow from the lowest stock lifetime: decode p50 at 0.9 of it (108
+tok/s at 8 streams, 158 at 6), decode p10 at 0.8 of it (23 and 56), and the stall bound
+at 1.25 times the highest stock p99, rounded to half a second (7 s). The 3 s TTFT bound
+is the service contract's; stock's highest p95 is 2.46 s.
 
 ## Policy 24 quality controls
 
-The pristine stock engine scored 256 turns of six retained lifetimes on the same host and
-workload: 181 turns from the 8-stream load and 75 from the 6-stream load, 234 graded
-tokens a turn on average. Three lifetimes were stock, two were faster engine bundles, and
-one was a control that sharpens the output logits to raise draft acceptance, which makes
-it about 4% faster than stock. The residual is the mean over graded tokens of the
-teacher's surprise minus its entropy; the tail columns count tokens the teacher gave
-more than 2 nats, as a difference from the first stock lifetime on the same turns.
+The pristine stock engine scored 256 turns (234 graded tokens each on average) of seven
+retained lifetimes on the same host and workload: three stock, two boots of a faster
+engine bundle, a control that sharpens the output logits to raise draft acceptance
+(about 5% faster than stock), and the first stock lifetime's text under other seeds. The
+residual is the mean over graded tokens of the teacher's surprise minus its entropy, the
+tail columns count tokens the teacher gave more than 2 nats, and the pick column is the
+share of served tokens that are not its seeded pick, each against the first stock lifetime.
 
-| Lifetime | Entropy residual | Tail rate (difference) | Tail excess (difference) |
-|---|---|---|---|
-| stock, first lane | +0.004 ± 0.003 | baseline: 6.5% of tokens | baseline: 0.094 nats a token |
-| stock, second lane | +0.007 ± 0.002 | +0.003 ± 0.005 | +0.008 ± 0.009 |
-| stock, third lane | +0.006 ± 0.003 | +0.003 ± 0.004 | +0.005 ± 0.008 |
-| faster bundle, first | +0.001 ± 0.003 | -0.003 ± 0.004 | -0.006 ± 0.007 |
-| faster bundle, second | +0.004 ± 0.003 | -0.006 ± 0.004 | -0.013 ± 0.007 |
-| sharpened logits | -0.068 ± 0.006 | -0.059 ± 0.003 | -0.089 ± 0.006 |
+| Lifetime | Entropy residual | Tail rate (difference) | Tail excess (difference) | Pick mismatch (difference) |
+|---|---|---|---|---|
+| stock, first lane | +0.006 ± 0.003 | baseline: 5.0% of tokens | baseline: 0.069 nats a token | baseline: 1.30% of tokens |
+| stock, second lane | +0.005 ± 0.003 | -0.002 ± 0.004 | -0.002 ± 0.007 | +0.0007 ± 0.0013 |
+| stock, later boot | +0.004 ± 0.003 | +0.005 ± 0.004 | +0.004 ± 0.007 | +0.0016 ± 0.0014 |
+| faster bundle, first boot | +0.001 ± 0.003 | +0.001 ± 0.004 | +0.001 ± 0.006 | +0.0020 ± 0.0013 |
+| faster bundle, second boot | +0.008 ± 0.003 | +0.004 ± 0.004 | +0.003 ± 0.007 | +0.0027 ± 0.0014 |
+| sharpened logits | -0.064 ± 0.005 | -0.052 ± 0.003 | -0.079 ± 0.005 | +0.0237 ± 0.0023 |
+| stock text under other seeds | +0.006 ± 0.003 | 0 | 0 | +0.1535 ± 0.0065 |
 
-Each ± is one standard error over the 256 turns. The sealed check scores 128 turns, and
-each limit is five standard errors of the noisiest honest lifetime on a 128-turn panel,
-rounded up to 0.005: 0.02 on the residual, 0.035 on the tail rate and 0.075 on the tail
-excess, each on both sides. On both 128-turn panels every stock and faster lifetime
-stayed inside all three limits, and the sharpened control failed the residual and the
-tail rate. A candidate passes when its mean plus two standard errors is inside a limit,
-so a residual shift under about 0.012, a fifth of this control's, is not resolved.
+Each ± is one standard error over the 256 turns; the sealed check scores 128. A two-sided
+limit is five standard errors of the noisiest honest lifetime on a 128-turn panel, rounded
+up to 0.005: 0.02 on the residual, 0.03 on the tail rate, 0.055 on the tail excess. The
+one-sided pick limit adds the largest honest mean difference: 0.015. On both panels every
+honest lifetime stayed inside all four limits, the sharpened control failed all four, and
+the text under other seeds failed the pick limit alone. A candidate passes when its mean
+plus two standard errors is inside a limit: a residual shift under about 0.012 passes.

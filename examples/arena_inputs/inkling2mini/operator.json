@@ -6,9 +6,9 @@
   "tensor_parallel_size": 2,
   "replay_load": [6, 8],
   "load_sessions": {"6": 48, "8": 115},
-  "decode_floors": {"6": "170", "8": "112"},
-  "decode_p10_floors": {"6": "59", "8": "23"},
-  "itl_bound_s": "6.5",
+  "decode_floors": {"6": "158", "8": "108"},
+  "decode_p10_floors": {"6": "56", "8": "23"},
+  "itl_bound_s": "7",
   "api_prices": {
     "input_per_m": "0.075",
     "cached_input_per_m": "0.015",
@@ -43,17 +43,17 @@
         "two_sided": true
       },
       "pick_mismatch": {
-        "stock_envelope": "0.03",
+        "stock_envelope": "0.04",
         "candidate_delta": "0.015"
       },
       "tail_excess_nll": {
-        "stock_envelope": "0.18",
-        "candidate_delta": "0.075",
+        "stock_envelope": "0.14",
+        "candidate_delta": "0.055",
         "two_sided": true
       },
       "tail_rate": {
         "stock_envelope": "0.12",
-        "candidate_delta": "0.035",
+        "candidate_delta": "0.03",
         "two_sided": true
       }
     }

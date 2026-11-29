@@ -291,6 +291,6 @@ cacheon 94538
 cacheon_kernels 936
 dashboard 4470
 docs 13830
-examples 669
+examples 668
 scripts 4942
 tests 15436
