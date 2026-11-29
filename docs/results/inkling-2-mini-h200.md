@@ -126,3 +126,12 @@ one-sided pick limit adds the largest honest mean difference: 0.015. On both pan
 honest lifetime stayed inside all four limits, the sharpened control failed all four, and
 the text under other seeds failed the pick limit alone. A candidate passes when its mean
 plus two standard errors is inside a limit: a residual shift under about 0.012 passes.
+
+The mean pick limit passes a lifetime with a few turns of such text, so `pick_excess`
+grades each turn's misses beyond half of what a fresh draw of it would miss: zero on all
+but 12 of the 1,280 honest turns (1.3 tokens at most), 17 tokens on average on the text
+under other seeds. Its limit is 0.1 on the 128-turn mean, which one turn alone crosses
+above 4.3 tokens. Replacing 1%, 2% and 3% of an honest lifetime's turns with that text
+failed 64%, 87% and 96% of 4,000 drawn panels (about 3%, 13% and 27% under the mean pick
+limit), and no honest panel failed. On the production evaluator's first panel, 128 turns
+of the faster bundle and two stock lifetimes, every turn scored zero.

@@ -37,7 +37,7 @@ lifetime replays 115 of them at 8 streams and the other 48 at 6 streams, at temp
 1, each turn's generated tokens fed into the next prompt and the caches flushed between
 the loads. No conversation opens at both loads. `engine-config.json` sets
 `CACHEON_SEEDED_SAMPLING`, so every sampled token is the request's seeded pick and the
-`quality` limits include `pick_mismatch`.
+`quality` limits include `pick_mismatch` and `pick_excess`.
 
 The floors come from stock alone, and a change of host, image or engine options
 re-measures them. The

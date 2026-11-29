@@ -43,7 +43,7 @@ RAW_QUALITY_SCHEMA = "cacheon.reference-quality-raw.v1"
 SUPPORT_POLICY_ID = "retained-support-f32-q18.v1"
 QUALITY_DECISIONS = frozenset({"PASS", "FAIL", "NO_DECISION"})
 _METRICS = frozenset({"mean_nll", "worst_nll", "tail_rate", "tail_excess_nll", "entropy_residual", "pick_mismatch",
-                      "topk_kl", "argmax_rate", "coverage_dev", "task_score"})
+                      "pick_excess", "topk_kl", "argmax_rate", "coverage_dev", "task_score"})
 _MAX_PROMPTS = 4096
 _TAIL_EVENT_PROMPTS = 4
 _MAX_TOKENS = 1_048_576
@@ -148,10 +148,14 @@ class TeacherNLLEvidence(_Record):
     entropy_sum: str | None = dc_field(default=None, metadata={"wire_optional": True})
     # Tokens that were not the reference's seeded pick, where every token of the rollout carried one.
     pick_misses: int | None = dc_field(default=None, metadata={"wire_optional": True})
+    # What a fresh draw of every token would be expected to miss: the sum of one minus the served token's probability.
+    fresh_miss_sum: str | None = dc_field(default=None, metadata={"wire_optional": True})
     def __post_init__(self) -> None:
         object.__setattr__(self, "token_count", _integer(self.token_count, "token_count", 1, _MAX_TOKENS))
         if self.pick_misses is not None:
             _integer(self.pick_misses, "pick misses", 0, self.token_count)
+        if self.fresh_miss_sum is not None:
+            _decimal(self.fresh_miss_sum, "fresh miss sum", Decimal(self.token_count))
         object.__setattr__(self, "nll_sum", _decimal(self.nll_sum, "nll_sum"))
         object.__setattr__(self, "nll_max", _decimal(self.nll_max, "nll_max", _MAX_NLL))
         object.__setattr__(self, "tail_count", _integer(self.tail_count, "tail_count", 0, self.token_count))
@@ -173,7 +177,7 @@ class TeacherNLLEvidence(_Record):
     @classmethod
     def from_dict(cls, value: object) -> "TeacherNLLEvidence":
         if isinstance(value, Mapping):
-            value = {"tail_excess_sum": None, "entropy_sum": None, "pick_misses": None, **value}
+            value = {"tail_excess_sum": None, "entropy_sum": None, "pick_misses": None, "fresh_miss_sum": None, **value}
         return _load(cls, value, "teacher NLL")
 @dataclass(frozen=True)
 class RolloutKLEvidence(_Record):
@@ -222,15 +226,9 @@ class RolloutQualityEvidence(_Record):
         # rollout_kl is None only in the teacher-NLL-only mode (topk_width 0,
         # digest-bound in the profile and raw binding): no candidate
         # distributions exist, so no distribution evidence may pretend to.
-        if not all(type(row) is expected for row, expected in (
-            (self.teacher_nll, TeacherNLLEvidence),
-            (self.hidden_task, HiddenTaskEvidence),
-        )):
-            raise ReferenceQualityError("rollout quality types or coverage differ")
-        if self.rollout_kl is not None and (
-            type(self.rollout_kl) is not RolloutKLEvidence
-            or self.teacher_nll.token_count != self.rollout_kl.position_count
-        ):
+        if type(self.teacher_nll) is not TeacherNLLEvidence or type(self.hidden_task) is not HiddenTaskEvidence or (
+                self.rollout_kl is not None and (type(self.rollout_kl) is not RolloutKLEvidence
+                                                 or self.teacher_nll.token_count != self.rollout_kl.position_count)):
             raise ReferenceQualityError("rollout quality types or coverage differ")
     @classmethod
     def from_dict(cls, value: object) -> "RolloutQualityEvidence":
@@ -610,7 +608,7 @@ def _distribution_metrics(token: RawTokenEvidence) -> tuple[Decimal, Decimal, bo
     if not kl.is_finite() or not coverage.is_finite() or kl < 0:
         raise ReferenceQualityError("computed token KL/coverage is nonfinite")
     return kl, coverage, token.teacher_topk.true_argmax_token_id != token.rollout_topk.true_argmax_token_id
-def _rollout(raw: RawRolloutEvidence, tail_threshold: Decimal, *, measure_excess: bool) -> RolloutQualityEvidence:
+def _rollout(raw: RawRolloutEvidence, tail_threshold: Decimal, *, measure_excess: bool, fresh: bool = False) -> RolloutQualityEvidence:
     nlls = [decimal_value(token.target_nll) for token in raw.tokens]
     count = len(raw.tokens)
     if raw.tokens[0].teacher_topk is None:
@@ -635,20 +633,21 @@ def _rollout(raw: RawRolloutEvidence, tail_threshold: Decimal, *, measure_excess
     )
     misses = (sum(token.token_id != token.pick for token in raw.tokens)
               if all(token.pick is not None for token in raw.tokens) else None)
+    fresh_sum = _text(_sumd(1 - (-value).exp() for value in nlls), "fresh miss sum") if fresh and misses is not None else None
     return RolloutQualityEvidence(
         TeacherNLLEvidence(count, _text(_sumd(nlls), "NLL sum"),
                            _text(max(nlls), "NLL max", _MAX_NLL), sum(value > tail_threshold for value in nlls),
-                           excess, entropy_sum, misses),
+                           excess, entropy_sum, misses, fresh_sum),
         rollout_kl,
         HiddenTaskEvidence(str(sum(task.passed for task in raw.hidden_tasks)), len(raw.hidden_tasks)),
     )
-def _derive(raw: ReferenceQualityRawArtifact, raw_digest: str, *, measure_excess: bool = False) -> ReferenceQualityEvidence:
+def _derive(raw: ReferenceQualityRawArtifact, raw_digest: str, *, measure_excess: bool = False, fresh: bool = False) -> ReferenceQualityEvidence:
     threshold = decimal_value(raw.binding.nll_tail_threshold)
     prompts = []
     for prompt in raw.prompts:
-        baseline = _rollout(prompt.baseline, threshold, measure_excess=measure_excess)
-        candidate = _rollout(prompt.candidate, threshold, measure_excess=measure_excess)
-        control = _rollout(prompt.stock_control, threshold, measure_excess=measure_excess)
+        baseline, candidate, control = (
+            _rollout(role, threshold, measure_excess=measure_excess, fresh=fresh)
+            for role in (prompt.baseline, prompt.candidate, prompt.stock_control))
         prompts.append(PromptQualityEvidence(
             prompt.prompt_digest, baseline, candidate, control,
             sum(left.token_id == right.token_id for left, right in zip(prompt.baseline.tokens, prompt.candidate.tokens)),
@@ -705,8 +704,8 @@ def reopen_reference_quality_evidence(
         raise ReferenceQualityError("raw quality artifact binding was relabeled or is stale")
     if calibration is not None and calibration.digest != raw.binding.calibration_digest:
         raise ReferenceQualityError("raw quality evidence names another calibration")
-    measure_excess = calibration is not None and any(m.name == "tail_excess_nll" for m in calibration.quality_metrics)
-    return _derive(raw, reference.sha256, measure_excess=measure_excess)
+    sealed = {metric.name for metric in calibration.quality_metrics} if calibration is not None else ()
+    return _derive(raw, reference.sha256, measure_excess="tail_excess_nll" in sealed, fresh="pick_excess" in sealed)
 @dataclass(frozen=True)
 class ReferenceQualityVerdict:
     decision: str
@@ -735,20 +734,21 @@ class ReferenceQualityVerdict:
         object.__setattr__(self, "overlapping_metrics", overlap)
 def _metric(prompt: PromptQualityEvidence, policy: MetricCalibration) -> tuple[float, float, float]:
     def value(row: RolloutQualityEvidence) -> float:
+        nll, pick = row.teacher_nll, "the reference's seeded pick at every token"
+        def sealed(amount, what: str):
+            if amount is None:
+                raise ReferenceQualityError(f"{policy.name} requires {what}")
+            return amount
         if policy.name == "tail_excess_nll":
-            excess = row.teacher_nll.tail_excess_sum
-            if excess is None:
-                raise ReferenceQualityError("tail_excess_nll requires the sealed per-token excess")
-            return float(_ratio(decimal_value(excess), row.teacher_nll.token_count))
+            return float(_ratio(decimal_value(sealed(nll.tail_excess_sum, "the sealed per-token excess")), nll.token_count))
         if policy.name == "entropy_residual":
-            ent = row.teacher_nll.entropy_sum
-            if ent is None:
-                raise ReferenceQualityError("entropy_residual requires sealed per-token teacher entropy")
-            return row.teacher_nll.mean - float(_ratio(decimal_value(ent), row.teacher_nll.token_count))
+            return nll.mean - float(_ratio(decimal_value(sealed(nll.entropy_sum, "sealed per-token teacher entropy")), nll.token_count))
         if policy.name == "pick_mismatch":
-            if row.teacher_nll.pick_misses is None:
-                raise ReferenceQualityError("pick_mismatch requires the reference's seeded pick at every token")
-            return row.teacher_nll.pick_misses / row.teacher_nll.token_count
+            return sealed(nll.pick_misses, pick) / nll.token_count
+        if policy.name == "pick_excess":
+            # A turn's misses beyond half of what a fresh draw of its tokens would miss; a seeded engine misses a tenth of it.
+            misses = sealed(nll.pick_misses, pick)
+            return max(0.0, misses - float(decimal_value(sealed(nll.fresh_miss_sum, "the sealed fresh-draw miss sum"))) / 2)
         values = {
             "mean_nll": row.teacher_nll.mean,
             "worst_nll": row.teacher_nll.worst,
@@ -808,7 +808,7 @@ def stock_drift_upper_bound(
     # So is pick_mismatch: a stock engine that stopped sampling by seed misses alike in both lifetimes, and the
     # difference between them would grade every candidate against it.
     drifts = ([abs(control) for _b, _c, control in triplets]
-              if policy.name in ("entropy_residual", "pick_mismatch") else
+              if policy.name in ("entropy_residual", "pick_mismatch", "pick_excess") else
               [abs(baseline - control) for baseline, _candidate, control in triplets])
     bound = _bounds(drifts, z)[2]
     if policy.name == "worst_nll" and len(drifts) >= _TAIL_EVENT_PROMPTS:

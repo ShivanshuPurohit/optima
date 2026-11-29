@@ -42,6 +42,10 @@
         "candidate_delta": "0.02",
         "two_sided": true
       },
+      "pick_excess": {
+        "stock_envelope": "0.1",
+        "candidate_delta": "0.1"
+      },
       "pick_mismatch": {
         "stock_envelope": "0.04",
         "candidate_delta": "0.015"

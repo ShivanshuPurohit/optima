@@ -526,7 +526,8 @@ def _compose_locked(
     # teacher each request's seed: a switch without its metric grades nothing, and a metric without its switch
     # met unseeded tokens after the GPU time was spent.
     seeded = baseline_session_plan.engine_config.engine_env.get(SEEDED_SAMPLING_ENV) == "1"
-    if seeded != any(m.name == "pick_mismatch" for m in calibration_manifest.quality_metrics) or (seeded and (
+    sealed = {m.name for m in calibration_manifest.quality_metrics}
+    if seeded != ("pick_mismatch" in sealed) or ("pick_excess" in sealed and not seeded) or (seeded and (
             float(session_block["temperature"]) != 1.0 or replay.slice.loader != "multi_turn_tokens")):
         raise B300QualificationCommissionError(
             "seeded sampling and pick_mismatch calibration go together, on a temperature-1 token replay")

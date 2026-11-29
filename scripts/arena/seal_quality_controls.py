@@ -27,7 +27,9 @@ def _read(path, threshold):
                 raise ValueError(f"{path}: malformed teacher entropy")
             entry["entropy_residual"] = statistics.mean(x - h for x, h in zip(nll, ent))
         if len(toks[0]) >= 4:  # served token, then the teacher's seeded pick
-            entry["pick_mismatch"] = statistics.mean(token[1] != token[3] for token in toks)
+            misses = sum(token[1] != token[3] for token in toks)
+            entry["pick_mismatch"] = misses / len(toks)
+            entry["pick_excess"] = max(0.0, misses - sum(1 - math.exp(-x) for x in nll) / 2)
         prompts[key] = entry
     return prompts, hashlib.sha256(raw).hexdigest()
 
@@ -115,10 +117,10 @@ def measure(files, policy, speed_witness, slice_digest, slice_keys):
             tokens = statistics.mean(values[key]["tokens"] for key in panel)
             for name in policy["limits"]:
                 # As score_reference_quality grades it: a candidate's residual counts each prompt by its graded
-                # tokens, the stock envelope by prompt; stock's pick mismatch is held to the envelope outright.
+                # tokens, the stock envelope by prompt; stock's pick metrics are held to the envelope outright.
                 deltas = ([values[key][name] * (1 if arm == "stock" else values[key]["tokens"] / tokens) for key in panel]
                           if name == "entropy_residual" else
-                          [values[key][name] - (0 if arm == "stock" and name == "pick_mismatch" else reference[key][name])
+                          [values[key][name] - (0 if arm == "stock" and name.startswith("pick_") else reference[key][name])
                            for key in panel])
                 scored = list(map(abs, deltas)) if arm == "stock" else deltas
                 low, high = _interval(scored, z)

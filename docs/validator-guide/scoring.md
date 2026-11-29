@@ -122,7 +122,13 @@ same single-lane boot statistics without changing policies 20–23:
   not it. The candidate is bound on its difference from stock, prompt by
   prompt; stock's own rate is held to the envelope outright, so a stock engine
   that stopped sampling by seed voids the run instead of grading candidates
-  against itself.
+  against itself. That mean passes a few turns that were not drawn by their
+  seeds, so the arena may seal `pick_excess` beside it: a turn's misses beyond
+  half of what a fresh draw of the same tokens would miss, which is the sum
+  over its graded tokens of one minus the reference's probability of the
+  served token. A seeded engine misses about a tenth of that sum and text drawn
+  at any other time all of it, so the value is zero on nearly every honest turn
+  and large on a stored one. It is bound the same way.
 
 The exact thresholds come from a frozen `CalibrationManifest` bound to the
 measured reference, arena, runtime, model, hardware, workload, and verifier.

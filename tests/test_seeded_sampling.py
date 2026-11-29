@@ -95,7 +95,10 @@ def test_pick_mismatch_grades_tokens_against_the_seeded_pick():
 
     served = [quality.RawTokenEvidence(index, 7, "0.5", None, None, "0.5", 7 if index else 9) for index in range(4)]
     rollout = quality._rollout(quality.RawRolloutEvidence(tuple(served), ()), quality.Decimal(2), measure_excess=False)
-    assert rollout.teacher_nll.pick_misses == 1
+    assert rollout.teacher_nll.pick_misses == 1 and "fresh_miss_sum" not in rollout.teacher_nll.to_dict()
+    # Sealed only with its metric: four tokens the reference gave e^-0.5 each, of which a fresh draw would miss 1.57.
+    fresh = quality._rollout(quality.RawRolloutEvidence(tuple(served), ()), quality.Decimal(2), measure_excess=False, fresh=True)
+    assert abs(float(fresh.teacher_nll.fresh_miss_sum) - 4 * (1 - 2.718281828459045 ** -0.5)) < 1e-12
     # Evidence retained before the pick existed loads as it was written and grades no pick.
     old = quality.RawTokenEvidence.from_dict({key: value for key, value in served[0].to_dict().items() if key != "pick"})
     assert old.pick is None and "pick" not in old.to_dict()
@@ -106,19 +109,21 @@ def test_pick_mismatch_grades_tokens_against_the_seeded_pick():
     manifest = CalibrationManifest(
         context=context, algorithm_id="teacher-familywise-upper-bound-v1", status="frozen",
         speed=SpeedCalibration("0.01", "2", "0.02"),
-        quality_metrics=(MetricCalibration("pick_mismatch", "lower", "0.03", "0.015"),),
+        quality_metrics=(MetricCalibration("pick_excess", "lower", "0.1", "0.1"),
+                         MetricCalibration("pick_mismatch", "lower", "0.03", "0.015")),
         familywise_z="2", raw_evidence_digest=_D, seed_digests=("1" * 64, "2" * 64, "3" * 64),
         controls=(CalibrationControl("negative", "1" * 64, _D, "FAIL"), CalibrationControl("positive", "2" * 64, _D, "PASS"),
                   CalibrationControl("stock", "3" * 64, _D, "PASS")),
     )
 
-    def grade(stock: int, candidate: int, control: int, *, picks: bool = True):
-        def roll(misses: int):
+    def grade(stock: int, candidate: int, control: int, *, picks: bool = True, shipped: int = 0):
+        def roll(misses: int):  # 1,000 tokens of which a fresh draw would miss 100
             return quality.RolloutQualityEvidence(
-                quality.TeacherNLLEvidence(1000, "500", "0.5", 0, None, None, misses if picks else None),
+                quality.TeacherNLLEvidence(1000, "500", "0.5", 0, None, None, *((misses, "100") if picks else ())),
                 None, quality.HiddenTaskEvidence("0", 0))
-        prompts = tuple(quality.PromptQualityEvidence(f"{index:064x}", roll(stock), roll(candidate), roll(control), 5, 1000)
-                        for index in range(1, 5))
+        prompts = tuple(quality.PromptQualityEvidence(
+            f"{index:064x}", roll(stock), roll(110 if index <= shipped else candidate), roll(control), 5, 1000)
+            for index in range(1, 129))
         return quality.score_reference_quality(
             quality.ReferenceQualityEvidence(_D, manifest.digest, _D, prompts, False),
             calibration=manifest, expected_context=context)
@@ -126,9 +131,13 @@ def test_pick_mismatch_grades_tokens_against_the_seeded_pick():
     assert grade(7, 12, 6).decision == "PASS"
     # Tokens sampled fairly from the reference's distribution with any other noise miss the pick.
     reseeded = grade(7, 300, 6)
-    assert reseeded.decision == "FAIL" and reseeded.failed_metrics == ("pick_mismatch",)
+    assert reseeded.decision == "FAIL" and reseeded.failed_metrics == ("pick_excess", "pick_mismatch")
+    # One such turn in 128 moves the mean rate by a tenth of a point and passes it; the turn's own count does not.
+    shipped = grade(7, 12, 6, shipped=1)
+    assert shipped.decision == "FAIL" and shipped.failed_metrics == ("pick_excess",)
     # A stock engine that stopped sampling by seed misses alike in both lifetimes: no candidate is graded on it.
     unseeded = grade(300, 300, 300)
-    assert unseeded.decision == "NO_DECISION" and unseeded.overlapping_metrics == ("pick_mismatch.stock_drift",)
+    assert unseeded.decision == "NO_DECISION"
+    assert unseeded.overlapping_metrics == ("pick_excess.stock_drift", "pick_mismatch.stock_drift")
     with pytest.raises(quality.ReferenceQualityError, match="seeded pick"):
         grade(7, 12, 6, picks=False)

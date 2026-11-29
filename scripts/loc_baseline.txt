@@ -289,12 +289,18 @@
 # bound after a speed PASS): cacheon +13/-4 (+9; the runner shrinks a line), docs +3, tests +4/-4, these 4 notes.
 # No deletion was available; next: the frame round trip between a lifetime's stored reference inputs and
 # _reference_request / _raw_artifact (_selected_frames, selected_frames), which rebuilds roles it already holds.
+# pick_excess (2026-11-29 calibration: the mean pick limit passed a lifetime with 2% of its turns stored 9 times in
+# 10, and a copy of the winner leaves that much room under the review's size hold): one summary field, the metric,
+# the sealer's measurement and the commission check. cacheon +34/-33 (+1), docs +16/-1 (+15), examples +5/-1 (+4),
+# scripts +5/-3 (+2), tests +18/-9 (+9) and these 6 notes. reference_quality.py stays at 913 by merging its two
+# rollout type checks. entropy_residual stays: it resolves sharpening twice as finely as the pick and tail limits.
+# Next deletion: the top-k distribution path in reference_quality.py, which the commission refuses for any arena.
 (root) 1164
 .github 338
-cacheon 94547
+cacheon 94548
 cacheon_kernels 936
 dashboard 4470
-docs 13833
-examples 668
-scripts 4946
-tests 15436
+docs 13848
+examples 672
+scripts 4954
+tests 15445
