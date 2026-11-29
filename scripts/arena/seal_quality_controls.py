@@ -63,7 +63,28 @@ def _stock_speed_noise(path):
     return hashlib.sha256(canonical_json_bytes(stock)).hexdigest(), statistics.stdev(boots)
 
 
-def measure(files, policy, speed_witness):
+def slice_prompts(manifest, operator):
+    """The slice's digest and every prompt key the operator's replay draws quality controls from.
+
+    A prompt key is a digest over the slice, so membership proves which workload a control was measured on. The
+    receipt once carried no workload at all, and the commission's loader bound the same observations to whatever
+    workload it was handed (two-week audit, 2026-11-28)."""
+    from cacheon.eval.agent_replay import AgentReplayPlan
+    from cacheon.eval.qualification_trajectories import prompt_pool
+    from cacheon.eval.service_capacity import ServiceContract
+
+    loads = operator["replay_load"]
+    replay = AgentReplayPlan(
+        manifest, tuple(sorted(loads, reverse=True)) if type(loads) is list else (loads,), Path("aiperf"),
+        Path("tokenizer"), Path("replays"), ServiceContract(1.0, 1.0, 1.0), "incumbent", 1, "controls",
+        quality_every_load=operator.get("quality_every_load", False),
+        load_sessions=tuple(sorted(((int(k), v) for k, v in operator.get("load_sessions", {}).items()), reverse=True)),
+        feedback_turns=operator.get("feedback_turns", False),
+    )
+    return replay.slice.digest, set(prompt_pool(replay))
+
+
+def measure(files, policy, speed_witness, slice_digest, slice_keys):
     """Grade paired stock, faithful and damaged controls and return the measured commissioning observations."""
     from cacheon.stack_identity import canonical_json_bytes
 
@@ -72,6 +93,8 @@ def measure(files, policy, speed_witness):
     if any(set(arm) != set(reference) or any(arm[k]["tokens"] != reference[k]["tokens"] for k in reference)
            for arm, _ in inputs.values()):
         raise ValueError("quality controls differ in prompt membership or token budget")
+    if not set(reference) <= slice_keys:
+        raise ValueError("quality controls name prompts outside the commissioned workload")
     # Split on the prompt identity, shared across all model arms. The selection precedes reading any outcome.
     order = sorted(reference, key=lambda k: hashlib.sha256(("glm-pd-quality-calibration-v1/" + k).encode()).digest())
     size = policy["select_count"]
@@ -118,7 +141,7 @@ def measure(files, policy, speed_witness):
             {"name": m, "values": [v]} for m, v in sorted(sample.items())], "seed_digest": hashlib.sha256(canonical_json_bytes({
                 "baseline": inputs["baseline"][1], "comparison": sha, "fit_prompt_keys": order[:size],
                 "stock_speed": stock_sha, "nll_tail_threshold": policy["nll_tail_threshold"]})).hexdigest()})
-    return {"source_files": {k: sha for k, (_, sha) in inputs.items()}, "policy": policy,
+    return {"source_files": {k: sha for k, (_, sha) in inputs.items()}, "policy": policy, "slice_digest": slice_digest,
             "stock_speed_sha256": stock_sha, "stock_boot_log_sd": _number(speed_noise),
             "observations": observed, "bounds": validation}
 
@@ -129,11 +152,13 @@ def main():
     for arm in ("baseline", "negative", "positive", "stock"):
         parser.add_argument("--" + arm, type=Path, required=True)
     parser.add_argument("--operator", type=Path, required=True)
+    parser.add_argument("--manifest", type=Path, required=True, help="slice manifest the controls were replayed on")
     parser.add_argument("--speed-witness", type=Path, required=True)
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()
+    operator = json.loads(args.operator.read_bytes())
     controls = measure({k: getattr(args, k) for k in ("baseline", "negative", "positive", "stock")},
-                       json.loads(args.operator.read_bytes())["quality"], args.speed_witness)
+                       operator["quality"], args.speed_witness, *slice_prompts(args.manifest, operator))
     with args.out.open("x") as out:
         json.dump(controls, out, indent=2, allow_nan=False)
         out.write("\n")

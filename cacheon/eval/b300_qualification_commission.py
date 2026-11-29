@@ -517,6 +517,10 @@ def _compose_locked(
         raise B300QualificationCommissionError(
             "temperature-1 replay requires two-sided mean_nll or entropy_residual calibration"
         )
+    # Teacher entropy travels only in the per-role frames that feedback turns select; without them the grader
+    # met a metric its worker never encoded, after the GPU time was spent (two-week audit, 2026-11-28).
+    if not replay.feedback_turns and any(m.name == "entropy_residual" for m in calibration_manifest.quality_metrics):
+        raise B300QualificationCommissionError("entropy_residual calibration requires feedback_turns replay")
     evidence_root = _private_root(inputs.root / "qualification-evidence")
     materialization_root = _private_root(inputs.root / "qualification-candidates")
     calibration_ref = publish_calibration_evidence(

@@ -711,7 +711,9 @@ def _validate_replay_sessions(sessions, replay):
                 if (record.request_start_ns != offset + round(row.request_started_at * 1e9)
                     or record.first_token_ns != offset + round((row.request_started_at + row.prompt_latencies[0][0]) * 1e9)
                     or record.request_end_ns != offset + round(row.response_completed_at * 1e9)
-                    or (record.max_itl_ns is not None and record.max_itl_ns != expected_itl)
+                    # Equal, never merely absent: the stall percentile skips a record without a gap, so a record
+                    # that dropped the host's gap regraded clean and left the stall gate (two-week audit, 2026-11-28).
+                    or record.max_itl_ns != expected_itl
                     or (record.prompt_tokens, record.output_tokens) != (prompt.prompt_tokens, len(prompt.output_ids))
                     or row.token_numerator != record.output_tokens
                     or row.response_completed_at > session.session_completed_at):

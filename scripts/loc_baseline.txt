@@ -271,12 +271,17 @@
 # commission that changes what the speedup measures re-times only the last winner; Inkling's 2.15x winner reads
 # 1.4x under policy 24 while earlier rows still listed 1.7x to 2.1x): dashboard +56/-7 (+49), tests +22/-4 (+18),
 # and these 4 notes. No deletion was available; next deletion as above.
+# Four refusals the two-week audit proved missing (2026-11-28): the tokenizer preflight counts the evaluator's own
+# sessions per load (it counted 8 where 163 replayed), a reopened read without its largest gap is refused, an
+# entropy_residual calibration needs feedback turns, and quality controls carry the slice they were replayed on:
+# cacheon +26/-10 (+16), docs +9/-3 (+6), scripts +36/-3 (+33) and these 5 notes. Deletes the preflight's private
+# session count and the reopen's None exemption; next deletion as above.
 (root) 1164
 .github 338
-cacheon 94126
+cacheon 94142
 cacheon_kernels 936
 dashboard 4470
-docs 13786
+docs 13792
 examples 664
-scripts 4891
+scripts 4929
 tests 15302

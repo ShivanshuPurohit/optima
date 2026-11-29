@@ -85,7 +85,7 @@
  "cacheon.engine_tree": {"all":null,"exceptions":["EngineTreeError"],"public":["ContributionSourceResolver","EmittedFile","EngineTreeError","InspectedContribution","MaterializedEngineTree","inspect_contribution","materialize_engine_tree","reopen_materialized_engine_tree","source_tree_digest"]},
  "cacheon.engine_tree_paths": {"all":null,"exceptions":[],"public":["cuda_source_paths","generated_name","is_native_source"]},
  "cacheon.eval": {"all":null,"exceptions":[],"public":[]},
- "cacheon.eval.agent_replay": {"all":null,"exceptions":[],"public":["AgentReplayPlan","ReplayBridge","collect_read","prime_replay","run_replay"]},
+ "cacheon.eval.agent_replay": {"all":null,"exceptions":[],"public":["AgentReplayPlan","ReplayBridge","collect_read","prime_replay","run_replay","window_sessions"]},
  "cacheon.eval.agent_slice": {"all":["SliceManifest","SliceManifestError","SliceSession","load_slice_manifest"],"exceptions":["SliceManifestError"]},
  "cacheon.eval.aiperf_client": {"all":null,"exceptions":[],"public":["main"]},
  "cacheon.eval.api_revenue": {"all":["ApiPriceTable","decode_p10","effective_revenue_summary","itl_p99_s","ttft_p95_s","turn_list_value"],"exceptions":[]},

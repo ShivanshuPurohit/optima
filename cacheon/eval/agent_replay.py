@@ -37,6 +37,20 @@ from cacheon.eval.service_capacity import (
 )
 
 
+def window_sessions(max_load: int, loads: tuple[int, ...], load_sessions: tuple[tuple[int, int], ...]) -> dict:
+    """``{load: (sessions, first session)}`` for one window at each sealed load, loads highest first.
+
+    The one rule the evaluator and the commission's tokenizer preflight share: the preflight once counted
+    ``max(load)`` sessions, 8 where the evaluator replayed 163 (two-week audit, 2026-11-28)."""
+    if not load_sessions:
+        return {load: (max(load, max_load * load // loads[0]), 0) for load in loads}
+    counts, rows, start = dict(load_sessions), {}, 0
+    for load in loads:
+        rows[load] = (counts[load], start)
+        start += counts[load]
+    return rows
+
+
 @dataclass(frozen=True)
 class AgentReplayPlan:
     """Validator-local inputs for one sealed load window, separate from candidate inputs."""
@@ -122,15 +136,11 @@ class AgentReplayPlan:
         load replays the slice's first sessions in proportion, so every load turns its slots over equally and a
         window lasts about as long at each load (Shiv 2026-11-11: the battery must not lengthen a bundle's wall).
         When ``load_sessions`` is sealed, each load uses its explicit resident session count ``S >= L``."""
-        if self.load_sessions:
-            return dict(self.load_sessions)[load]
-        return max(load, self.slice.max_load * load // self.loads[0])
+        return window_sessions(self.slice.max_load, self.loads, self.load_sessions)[load][0]
 
     def session_start(self, load: int) -> int:
         """Slice position of the first session ``load`` replays: 0, or past every earlier load's own sessions."""
-        if not self.load_sessions:
-            return 0
-        return sum(self.sessions_at(earlier) for earlier in self.loads[:self.loads.index(load)])
+        return window_sessions(self.slice.max_load, self.loads, self.load_sessions)[load][1]
 
     def work_at(self, load: int) -> dict[str, tuple[int, int]]:
         """The fixed work one window at ``load`` completes."""

@@ -164,18 +164,24 @@ For an arena declaring `quality`, build its control receipt from keyed token log
 The baseline, independent stock, faithful optimization and damaged control must
 cover the same prompts and token budgets. Fit and validation panels have disjoint
 prompt IDs. The supplied speed witness contributes only its stored stock boots.
-The command exits if either panel fails to distinguish the controls.
+The command exits if either panel fails to distinguish the controls, or if a
+control names a prompt the operator's replay cannot draw from `--manifest`: a
+prompt ID is a digest over the slice, so membership proves which workload the
+controls were measured on. The receipt records that slice's digest.
 
 ```bash
 PYTHONPATH=. python scripts/arena/seal_quality_controls.py \
   --operator examples/arena_inputs/glm53flashpd/operator.json --baseline stock.json \
   --stock stock-repeat.json --positive faithful.json --negative damaged.json \
+  --manifest /path/to/workload/manifest.json \
   --speed-witness qualification-attempt.json --out quality-controls.json
 ```
 
 Pass `--quality-controls quality-controls.json` to `scripts/arena/render_operator.py`.
-The derived manifest binds the measured observations to the new commission. Verify the
-controls on the commissioned workload and run its off-chain twin before connecting it.
+The render refuses a receipt whose slice digest differs from the one the packet
+seals, and the commission refuses a packet whose slice differs from the files on
+disk, so the limits cannot reach a workload they were not measured on. Run the
+commission's off-chain twin before connecting it.
 
 ## 4. Render and review
 
