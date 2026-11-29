@@ -21,7 +21,11 @@ def _request(roles) -> ReferenceRequest:
                             (ReferencePromptInput("c" * 64, "", tuple(roles), (1, 2, 3)),))
 
 
-def test_reference_request_carries_each_roles_seed():
+def test_reference_request_carries_each_roles_seed(monkeypatch):
+    from types import SimpleNamespace as NS
+
+    from cacheon.eval import qualification_runner as runner
+
     seeds = [sampling_seed(f"{index:032x}") for index in (1, 2, 3)]
     assert len(set(seeds)) == 3 and all(0 <= seed < 2**63 for seed in seeds)
     assert seeds[0] == sampling_seed("0" * 31 + "1")
@@ -33,6 +37,13 @@ def test_reference_request_carries_each_roles_seed():
     assert old[:4] == ROLE_TOKEN_REQUEST_MAGIC and new[:4] == SEEDED_REQUEST_MAGIC and len(new) - len(old) == 24
     assert decode_reference_request(old) == _request(plain) and decode_reference_request(new) == _request(seeded)
     assert _request(seeded).evidence_magic == ENTROPY_EVIDENCE_MAGIC
+    # The request pristine T receives is the lifetime's selected controls, seeds included (it once dropped them).
+    monkeypatch.setattr(runner, "_selected_frames", lambda *_: (("c" * 64, (1, 2, 3), [
+        {"output_ids": list(role.output_ids), "top_logprobs": [[], []]} for role in seeded]),))
+    authority = NS(selected_delta_digest=_D, profile=NS(topk_width=0, reference=NS(pristine_launch_digest=_D)))
+    assert runner._reference_request(
+        NS(crossover=NS(reference_inputs=_request(seeded).prompts)), authority, NS(selected_prompt_digests=("c" * 64,)),
+        session_id="1" * 32, plan_digest=_D, request_id="2" * 32, nonce="3" * 32, index=0) == _request(seeded)
     with pytest.raises(ReferenceProtocolError, match="seeds every role"):
         _request([seeded[0], plain[1], seeded[2]])
     with pytest.raises(ReferenceProtocolError, match="sampling seed"):

@@ -283,6 +283,8 @@
 # reference_quality.py enters the 900 band at 913: two evidence fields and the metric belong to its record types.
 # No deletion was available (0 islands; the deletions named above are done or held by retained mainnet packets);
 # next: entropy_residual and its teacher hook, once a seeded calibration shows pick_mismatch fails what it fails.
+# Pristine T's request carries each control's seed (2026-11-29: the runner rebuilt the roles without it, so a
+# seeded arena's teacher would have answered with argmaxes): cacheon +5/-5, tests +13/-2 (+11) and these 2 notes.
 (root) 1164
 .github 338
 cacheon 94538
@@ -290,5 +292,5 @@ cacheon_kernels 936
 dashboard 4470
 docs 13830
 examples 669
-scripts 4940
-tests 15425
+scripts 4942
+tests 15436
