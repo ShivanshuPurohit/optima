@@ -830,6 +830,9 @@ client, and optional `feedback_turns: true` appends each turn's actual generated
 output tokens into turn `t+1` so finish-time cache exploits cannot bypass real
 continuation prefixes; pristine T then scores per-role prompts over wire magic
 `ORQ4` using a graph-off, non-HiCache, non-speculative teacher configuration.
+The baseline's prompt is the shared one and travels once, so a request carries
+three prompts for every selected turn (12 bytes a prompt token) under the wire's
+128 MiB bound.
 A seeded arena sends `ORQ5`, which adds to each role the seed its request was
 sampled with (`sampling_seed` of the request's retained nonce); the evidence
 wire is unchanged, and the token it carried as the teacher's argmax is the

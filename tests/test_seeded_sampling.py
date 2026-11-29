@@ -41,9 +41,9 @@ def test_reference_request_carries_each_roles_seed(monkeypatch):
     monkeypatch.setattr(runner, "_selected_frames", lambda *_: (("c" * 64, (1, 2, 3), [
         {"output_ids": list(role.output_ids), "top_logprobs": [[], []]} for role in seeded]),))
     authority = NS(selected_delta_digest=_D, profile=NS(topk_width=0, reference=NS(pristine_launch_digest=_D)))
-    assert runner._reference_request(
-        NS(crossover=NS(reference_inputs=_request(seeded).prompts)), authority, NS(selected_prompt_digests=("c" * 64,)),
-        session_id="1" * 32, plan_digest=_D, request_id="2" * 32, nonce="3" * 32, index=0) == _request(seeded)
+    sent = _request([ReferenceRoleInput((10, 11), ((), ()), (), seeds[0]), *seeded[1:]])  # the baseline's prompt travels once
+    assert sent == runner._reference_request(NS(crossover=NS(reference_inputs=_request(seeded).prompts)), authority,
+        NS(selected_prompt_digests=("c" * 64,)), session_id="1" * 32, plan_digest=_D, request_id="2" * 32, nonce="3" * 32, index=0)
     with pytest.raises(ReferenceProtocolError, match="seeds every role"):
         _request([seeded[0], plain[1], seeded[2]])
     with pytest.raises(ReferenceProtocolError, match="sampling seed"):

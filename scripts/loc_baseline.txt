@@ -285,12 +285,16 @@
 # next: entropy_residual and its teacher hook, once a seeded calibration shows pick_mismatch fails what it fails.
 # Pristine T's request carries each control's seed (2026-11-29: the runner rebuilt the roles without it, so a
 # seeded arena's teacher would have answered with argmaxes): cacheon +5/-5, tests +13/-2 (+11) and these 2 notes.
+# Pristine T's request sends the baseline's prompt once (2026-11-29: one draw in nine passed the request's byte
+# bound after a speed PASS): cacheon +13/-4 (+9; the runner shrinks a line), docs +3, tests +4/-4, these 4 notes.
+# No deletion was available; next: the frame round trip between a lifetime's stored reference inputs and
+# _reference_request / _raw_artifact (_selected_frames, selected_frames), which rebuilds roles it already holds.
 (root) 1164
 .github 338
-cacheon 94538
+cacheon 94547
 cacheon_kernels 936
 dashboard 4470
-docs 13830
+docs 13833
 examples 668
-scripts 4942
+scripts 4946
 tests 15436

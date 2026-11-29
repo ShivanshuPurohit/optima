@@ -111,6 +111,16 @@ def selected_frames(lifecycle):
                  for item in lifecycle.crossover.reference_inputs)
 
 
+def _teacher_role_inputs(lifecycle):
+    """Each selected prompt's per-role prompt IDs and seed for pristine T; the baseline's is the shared prompt, sent once.
+
+    Sent again as its role input, 128 of Inkling's 64K-token turns averaged 125 MiB and one draw in nine passed
+    MAX_REQUEST_BYTES after a speed PASS and its audit (2026-11-29). The worker scores a role without IDs on the shared prompt.
+    """
+    return {item.prompt_digest: tuple((() if not at and role.input_ids == item.input_ids else role.input_ids, role.seed)
+                                      for at, role in enumerate(item.roles)) for item in lifecycle.crossover.reference_inputs}
+
+
 def _source_rows(replay, directory: Path, batches, load: int):
     rows = {row.request_id: row for row in batches}
     result = {}

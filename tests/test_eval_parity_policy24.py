@@ -501,7 +501,7 @@ def test_reference_request_preserves_per_role_input_ids_orq4():
         qr._selected_frames = orig
 
     assert req.request_magic == ROLE_TOKEN_REQUEST_MAGIC
-    assert tuple(r.input_ids for r in req.prompts[0].roles) == ((1, 2, 3), (1, 2, 4), (1, 2, 5))
+    assert tuple(r.input_ids for r in req.prompts[0].roles) == ((), (1, 2, 4), (1, 2, 5))  # the shared prompt travels once
     decoded = decode_reference_request(encode_reference_request(req))
     assert decoded == req
 
