@@ -61,6 +61,7 @@ from cacheon.eval.oci_outer_session import SessionExecutionPlan
 from cacheon.eval.qualification import ReferenceManifest
 from cacheon.eval.qualification_runner import HiddenJudgeBinding
 from cacheon.eval.scoring import marginal_workload_digest
+from cacheon.seams import SEEDED_SAMPLING_ENV
 from cacheon.target_catalog import default_target_catalog
 
 
@@ -521,6 +522,14 @@ def _compose_locked(
     # met a metric its worker never encoded, after the GPU time was spent (two-week audit, 2026-11-28).
     if not replay.feedback_turns and any(m.name == "entropy_residual" for m in calibration_manifest.quality_metrics):
         raise B300QualificationCommissionError("entropy_residual calibration requires feedback_turns replay")
+    # A seeded engine refuses a sampled request at any other temperature, and only the token replay hands the
+    # teacher each request's seed: a switch without its metric grades nothing, and a metric without its switch
+    # met unseeded tokens after the GPU time was spent.
+    seeded = baseline_session_plan.engine_config.engine_env.get(SEEDED_SAMPLING_ENV) == "1"
+    if seeded != any(m.name == "pick_mismatch" for m in calibration_manifest.quality_metrics) or (seeded and (
+            float(session_block["temperature"]) != 1.0 or replay.slice.loader != "multi_turn_tokens")):
+        raise B300QualificationCommissionError(
+            "seeded sampling and pick_mismatch calibration go together, on a temperature-1 token replay")
     evidence_root = _private_root(inputs.root / "qualification-evidence")
     materialization_root = _private_root(inputs.root / "qualification-candidates")
     calibration_ref = publish_calibration_evidence(

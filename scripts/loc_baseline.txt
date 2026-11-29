@@ -276,12 +276,19 @@
 # entropy_residual calibration needs feedback turns, and quality controls carry the slice they were replayed on:
 # cacheon +26/-10 (+16), docs +9/-3 (+6), scripts +36/-3 (+33) and these 5 notes. Deletes the preflight's private
 # session count and the reopen's None exemption; next deletion as above.
+# Seeded sampling under speculation, recomputed by the teacher (review 2026-11-28: under DSpark a sampled token was
+# no function of any seed, so answers prepared ahead graded like served ones): the engine integration, each
+# request's seed from its retained nonce, ORQ5 role seeds, pick_mismatch and its commission check. cacheon +435/-39
+# (+396), docs +39/-1 (+38), examples +5, tests +123, scripts +5/-2 (+3), one file ceiling and these 7 notes.
+# reference_quality.py enters the 900 band at 913: two evidence fields and the metric belong to its record types.
+# No deletion was available (0 islands; the deletions named above are done or held by retained mainnet packets);
+# next: entropy_residual and its teacher hook, once a seeded calibration shows pick_mismatch fails what it fails.
 (root) 1164
 .github 338
-cacheon 94142
+cacheon 94538
 cacheon_kernels 936
 dashboard 4470
-docs 13792
-examples 664
-scripts 4929
-tests 15302
+docs 13830
+examples 669
+scripts 4940
+tests 15425

@@ -25,7 +25,12 @@ class or a subclass.
 
 A contribution may replace data-plane computation up to the logits, but it may not
 control sampling, token selection or acceptance. Logits a node returns are audited
-against stock on the same call like any other result.
+against stock on the same call like any other result. In a seeded arena the
+sampled token is also recomputed: it is the argmax of the logits plus noise fixed
+by the request's seed, the reference scores the served tokens with the same seed,
+and a token that is not the reference's pick counts against `pick_mismatch`
+([scoring](../validator-guide/scoring.md)). Rounding that moves a near tie is
+within the sealed allowance; logits that move picks more often than that are not.
 
 ### 3. Correctness is judged against stock in the running engine
 

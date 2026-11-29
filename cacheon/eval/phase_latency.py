@@ -8,8 +8,10 @@ include serving, scheduling and transport overhead; neither is a GPU timer.
 from __future__ import annotations
 
 import math
+import os
 from collections.abc import Awaitable, Callable
 
+from cacheon.eval.oci_request_input import sampling_seed
 from cacheon.eval.oci_session_protocol import (
     MAX_CONTROL_BYTES,
     SESSION_SCHEMA,
@@ -19,6 +21,7 @@ from cacheon.eval.oci_session_protocol import (
     SessionProtocolError,
     frame_message,
 )
+from cacheon.seams import SEEDED_SAMPLING_ENV
 
 _BINDING = ("session_id", "launch_digest", "request_id", "nonce", "batch_index")
 _FIELDS = frozenset(
@@ -75,6 +78,7 @@ async def generate_outputs(
             "temperature": request.temperature,
             "max_new_tokens": request.max_new_tokens,
             "ignore_eos": True,
+            **({"sampling_seed": sampling_seed(request.nonce)} if os.environ.get(SEEDED_SAMPLING_ENV) == "1" else {}),
         },
         # Width zero disables the engine's logprob gather entirely so no
         # eval-side CPU work shares the clock with a timed read.

@@ -13,10 +13,18 @@ if TYPE_CHECKING:
     from cacheon.eval.qualification import QualificationProfile
     from cacheon.eval.reference_quality import RawRolloutEvidence
 
+from cacheon.eval.oci_request_input import sampling_seed
 from cacheon.eval.qualification import QualificationError, SelectionReceipt
 from cacheon.eval.reference_protocol import ReferencePromptInput, ReferenceRoleInput
 from cacheon.eval.scoring import marginal_workload_digest
+from cacheon.seams import SEEDED_SAMPLING_ENV
 from cacheon.stack_identity import canonical_digest
+
+
+def _role_seed(plan):
+    """A timed batch's sampling seed where the plan's engine samples by seed, which the teacher then recomputes."""
+    seeded = plan.baseline.session_plan.engine_config.engine_env.get(SEEDED_SAMPLING_ENV) == "1"
+    return (lambda batch: sampling_seed(batch.nonce)) if seeded else (lambda batch: None)
 
 
 def source_digest(replay, root: str, outer: int, inner: int | None, load: int | None = None) -> str:
@@ -212,6 +220,7 @@ def create_controls(value, reference, candidate, candidate_directory, candidate_
         ),
     )
     if replay.slice.loader == "multi_turn_tokens":
+        seed = _role_seed(plan)
         role_maps = ({}, {}, {})
         for load in quality_loads(replay):
             sessions, start = replay.sessions_at(load), replay.session_start(load)
@@ -237,6 +246,7 @@ def create_controls(value, reference, candidate, candidate_directory, candidate_
                     tuple(batch.evidence.prompts[0].output_ids),
                     ((),) * len(batch.evidence.prompts[0].output_ids),
                     ids if per_role else (),
+                    seed(batch),
                 )
                 for batch, ids in zip(role_batches, role_ids)
             )
@@ -299,9 +309,10 @@ def validate_controls(evidence, plan, stock_arm):
     keys = tuple(row.prompt_digest for row in evidence.reference_inputs)
     if keys != tuple(sorted(set(keys))) or not set(keys) <= pool.keys():
         raise QualificationError("selected replay controls are not unique source prompts")
+    seed = _role_seed(plan)
     # A stored control is a timed answer of the second stock pair; a bracket's are checked with its session.
     stored = None if evidence.baseline_execution is not None else {
-        (row.input_ids_sha256, tuple(row.evidence.prompts[0].output_ids))
+        (row.input_ids_sha256, tuple(row.evidence.prompts[0].output_ids), seed(row))
         for load in quality_loads(replay) for row in _timed_rows(control, stock_arm, replay, load)}
     for prompt in evidence.reference_inputs:
         baseline, candidate = joined[prompt.prompt_digest]
@@ -312,9 +323,10 @@ def validate_controls(evidence, plan, stock_arm):
             or prompt.roles[1].output_ids != candidate.evidence.prompts[0].output_ids
             or (base_sha,) != baseline.input_ids_sha256
             or (cand_sha,) != candidate.input_ids_sha256
+            or (prompt.roles[0].seed, prompt.roles[1].seed) != (seed(baseline), seed(candidate))
             or any(any(role.supports) for role in prompt.roles)
             or (stored is not None
-                and ((ctrl_sha,), tuple(prompt.roles[2].output_ids)) not in stored)):
+                and ((ctrl_sha,), tuple(prompt.roles[2].output_ids), prompt.roles[2].seed) not in stored)):
             raise QualificationError("selected reference inputs differ from their timed replay requests")
 
 
@@ -342,5 +354,6 @@ def _rollout(
         ent = None if ent_val is None else owner.target_nll_from_f32(-ent_val)
         tokens.append(owner.RawTokenEvidence(
             position, output_id, owner.target_nll_from_f32(teacher.target_logprob), None, None, ent,
+            None if role_input.seed is None else teacher.true_argmax_token_id,
         ))
     return owner.RawRolloutEvidence(tuple(tokens), ())

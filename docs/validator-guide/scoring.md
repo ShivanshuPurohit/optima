@@ -111,6 +111,18 @@ same single-lane boot statistics without changing policies 20–23:
   balanced: sharpened sampling offset by a few improbable tokens reads zero. An
   arena therefore also seals `tail_rate` and `tail_excess_nll` two-sided at a
   low tail threshold, where sharpening shows as the missing tail.
+- A seeded arena (`CACHEON_SEEDED_SAMPLING` in its sealed engine environment)
+  also seals `pick_mismatch`. The metrics above grade a distribution, and
+  tokens sampled fairly at another time meet them. A seeded engine instead
+  serves each sampled token as the request's seeded pick, the argmax of the
+  logits plus noise that is a function of the request's seed, the position and
+  the token, with or without speculation. The host derives the seed from the
+  nonce it draws for the request, Pristine `T` reports the same pick for every
+  graded position, and `pick_mismatch` is the share of served tokens that are
+  not it. The candidate is bound on its difference from stock, prompt by
+  prompt; stock's own rate is held to the envelope outright, so a stock engine
+  that stopped sampling by seed voids the run instead of grading candidates
+  against itself.
 
 The exact thresholds come from a frozen `CalibrationManifest` bound to the
 measured reference, arena, runtime, model, hardware, workload, and verifier.

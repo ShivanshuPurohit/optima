@@ -48,13 +48,13 @@ _METRIC_DIRECTIONS = {
     "coverage_dev": "lower",
     "mean_nll": "lower",
     "tail_excess_nll": "lower",
-    "entropy_residual": "lower",
+    "entropy_residual": "lower", "pick_mismatch": "lower",
     "tail_rate": "lower",
     "task_score": "higher",
     "topk_kl": "lower",
     "worst_nll": "lower",
 }
-_UNIT_METRICS = frozenset({"argmax_rate", "coverage_dev", "tail_rate", "task_score"})
+_UNIT_METRICS = frozenset({"argmax_rate", "coverage_dev", "pick_mismatch", "tail_rate", "task_score"})
 _CONTROL_ORDER = ("negative", "positive", "stock")
 
 

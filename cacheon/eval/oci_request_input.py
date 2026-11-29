@@ -7,8 +7,17 @@ identity; input and routing options are absent from legacy text-request bytes.
 
 from __future__ import annotations
 
+import hashlib
 from collections.abc import Sequence
 from dataclasses import dataclass
+
+
+def sampling_seed(nonce: str) -> int:
+    """The seed a seeded arena samples one request with (``cacheon.integrations.sglang_seeded``).
+
+    A function of the nonce the host draws for the request and retains in its batch evidence, so no answer can be
+    prepared before the request exists and the teacher recomputes every pick from the retained record."""
+    return int.from_bytes(hashlib.sha256(b"cacheon/sampling-seed/v1\0" + nonce.encode()).digest()[:8], "big") >> 1
 
 
 def cache_flush_message(*, session_id: str, launch_digest: str, request_id: str,

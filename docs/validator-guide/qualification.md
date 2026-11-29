@@ -830,6 +830,10 @@ client, and optional `feedback_turns: true` appends each turn's actual generated
 output tokens into turn `t+1` so finish-time cache exploits cannot bypass real
 continuation prefixes; pristine T then scores per-role prompts over wire magic
 `ORQ4` using a graph-off, non-HiCache, non-speculative teacher configuration.
+A seeded arena sends `ORQ5`, which adds to each role the seed its request was
+sampled with (`sampling_seed` of the request's retained nonce); the evidence
+wire is unchanged, and the token it carried as the teacher's argmax is the
+teacher's seeded pick.
 Optional `max_work_seconds` bounds each boot's replay work; expiry aborts, never
 grades incomplete work. Optional `warm_windows` (1 or 2) replays that many whole
 windows untimed at the highest load before the sealed windows, each after its own

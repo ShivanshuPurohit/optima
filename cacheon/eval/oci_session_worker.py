@@ -641,13 +641,14 @@ def _reference_role_evidence(
     if not callable(outputs):
         raise SessionProtocolError("pristine reference does not expose generate()")
     targeted_kwargs = {"token_ids_logprob": support_ids} if any(support_ids) else {}
+    want_top = 2 if include_entropy else 1
     rows = outputs(
         input_ids=[prefix + response for prefix, response in zip(prompt_ids, output_ids, strict=True)],
-        sampling_params={"temperature": 0.0, "max_new_tokens": 0, "ignore_eos": True},
-        return_logprob=True,
+        # A role's seed has the engine report its seeded pick at each position in the place of the argmax.
+        sampling_params=[{"temperature": 0.0, "max_new_tokens": 0, "ignore_eos": True,
+                          **({} if role.seed is None else {"sampling_seed": role.seed})} for role in role_inputs],
         logprob_start_len=[max(0, len(prefix) - 1) for prefix in prompt_ids],
-        top_logprobs_num=2 if include_entropy else 1,
-        **targeted_kwargs,
+        return_logprob=True, top_logprobs_num=want_top, **targeted_kwargs,
     )
     if isinstance(rows, dict):
         rows = [rows]
@@ -669,7 +670,6 @@ def _reference_role_evidence(
         if not (len(targets) == len(top_one) == len(targeted) == len(response)):
             raise SessionProtocolError("pristine reference teacher coverage is incomplete")
         tokens = []
-        want_top = 2 if include_entropy else 1
         for position, (expected, raw_target, raw_top, raw_support) in enumerate(
             zip(response, targets, top_one, targeted, strict=True)
         ):

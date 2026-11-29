@@ -19,6 +19,7 @@
   "enable_hierarchical_cache": true,
   "hicache_ratio": 1,
   "engine_env": {
+    "CACHEON_SEEDED_SAMPLING": "1",
     "SGLANG_HICACHE_HOST_PARALLEL_ALLOC_THREADS": "6"
   }
 }

@@ -42,7 +42,7 @@ RAW_QUALITY_DOMAIN = "reference-quality.raw"
 RAW_QUALITY_SCHEMA = "cacheon.reference-quality-raw.v1"
 SUPPORT_POLICY_ID = "retained-support-f32-q18.v1"
 QUALITY_DECISIONS = frozenset({"PASS", "FAIL", "NO_DECISION"})
-_METRICS = frozenset({"mean_nll", "worst_nll", "tail_rate", "tail_excess_nll", "entropy_residual",
+_METRICS = frozenset({"mean_nll", "worst_nll", "tail_rate", "tail_excess_nll", "entropy_residual", "pick_mismatch",
                       "topk_kl", "argmax_rate", "coverage_dev", "task_score"})
 _MAX_PROMPTS = 4096
 _TAIL_EVENT_PROMPTS = 4
@@ -146,8 +146,12 @@ class TeacherNLLEvidence(_Record):
     tail_count: int
     tail_excess_sum: str | None = dc_field(default=None, metadata={"wire_optional": True})
     entropy_sum: str | None = dc_field(default=None, metadata={"wire_optional": True})
+    # Tokens that were not the reference's seeded pick, where every token of the rollout carried one.
+    pick_misses: int | None = dc_field(default=None, metadata={"wire_optional": True})
     def __post_init__(self) -> None:
         object.__setattr__(self, "token_count", _integer(self.token_count, "token_count", 1, _MAX_TOKENS))
+        if self.pick_misses is not None:
+            _integer(self.pick_misses, "pick misses", 0, self.token_count)
         object.__setattr__(self, "nll_sum", _decimal(self.nll_sum, "nll_sum"))
         object.__setattr__(self, "nll_max", _decimal(self.nll_max, "nll_max", _MAX_NLL))
         object.__setattr__(self, "tail_count", _integer(self.tail_count, "tail_count", 0, self.token_count))
@@ -169,8 +173,7 @@ class TeacherNLLEvidence(_Record):
     @classmethod
     def from_dict(cls, value: object) -> "TeacherNLLEvidence":
         if isinstance(value, Mapping):
-            value = {**({"tail_excess_sum": None} if "tail_excess_sum" not in value else {}),
-                     **({"entropy_sum": None} if "entropy_sum" not in value else {}), **value}
+            value = {"tail_excess_sum": None, "entropy_sum": None, "pick_misses": None, **value}
         return _load(cls, value, "teacher NLL")
 @dataclass(frozen=True)
 class RolloutKLEvidence(_Record):
@@ -458,8 +461,11 @@ class RawTokenEvidence(_Record):
     teacher_topk: NormalizedTopKDistribution | None
     rollout_topk: NormalizedTopKDistribution | None
     teacher_entropy: str | None = dc_field(default=None, metadata={"wire_optional": True})
+    pick: int | None = dc_field(default=None, metadata={"wire_optional": True})  # the reference's seeded pick
     def __post_init__(self) -> None:
         object.__setattr__(self, "position", _integer(self.position, "position", 0, _MAX_TOKENS - 1))
+        if self.pick is not None:
+            _integer(self.pick, "pick")
         object.__setattr__(self, "token_id", _integer(self.token_id, "token_id"))
         object.__setattr__(self, "target_nll", _decimal(self.target_nll, "target NLL", _MAX_NLL))
         if self.teacher_entropy is not None:
@@ -476,8 +482,8 @@ class RawTokenEvidence(_Record):
                 raise ReferenceQualityError("teacher and rollout top-k support differs")
     @classmethod
     def from_dict(cls, value: object) -> "RawTokenEvidence":
-        if isinstance(value, Mapping) and "teacher_entropy" not in value:
-            value = {**value, "teacher_entropy": None}
+        if isinstance(value, Mapping):
+            value = {"teacher_entropy": None, "pick": None, **value}
         optional = lambda row: None if row is None else NormalizedTopKDistribution.from_dict(row)
         return _load(cls, value, "raw token", teacher_topk=optional, rollout_topk=optional)
 @dataclass(frozen=True)
@@ -627,10 +633,12 @@ def _rollout(raw: RawRolloutEvidence, tail_threshold: Decimal, *, measure_excess
         _text(_sumd(decimal_value(token.teacher_entropy) for token in raw.tokens), "entropy sum")
         if all(token.teacher_entropy is not None for token in raw.tokens) else None
     )
+    misses = (sum(token.token_id != token.pick for token in raw.tokens)
+              if all(token.pick is not None for token in raw.tokens) else None)
     return RolloutQualityEvidence(
         TeacherNLLEvidence(count, _text(_sumd(nlls), "NLL sum"),
                            _text(max(nlls), "NLL max", _MAX_NLL), sum(value > tail_threshold for value in nlls),
-                           excess, entropy_sum),
+                           excess, entropy_sum, misses),
         rollout_kl,
         HiddenTaskEvidence(str(sum(task.passed for task in raw.hidden_tasks)), len(raw.hidden_tasks)),
     )
@@ -737,6 +745,10 @@ def _metric(prompt: PromptQualityEvidence, policy: MetricCalibration) -> tuple[f
             if ent is None:
                 raise ReferenceQualityError("entropy_residual requires sealed per-token teacher entropy")
             return row.teacher_nll.mean - float(_ratio(decimal_value(ent), row.teacher_nll.token_count))
+        if policy.name == "pick_mismatch":
+            if row.teacher_nll.pick_misses is None:
+                raise ReferenceQualityError("pick_mismatch requires the reference's seeded pick at every token")
+            return row.teacher_nll.pick_misses / row.teacher_nll.token_count
         values = {
             "mean_nll": row.teacher_nll.mean,
             "worst_nll": row.teacher_nll.worst,
@@ -793,8 +805,10 @@ def stock_drift_upper_bound(
     z = float(decimal_value(_decimal(familywise_z, "familywise z", Decimal(10))))
     triplets = [_metric(prompt, policy) for prompt in evidence.prompts]
     # Martingale entropy_residual has exact theoretical mean 0 under T=1 sampling; test stock against 0 directly.
+    # So is pick_mismatch: a stock engine that stopped sampling by seed misses alike in both lifetimes, and the
+    # difference between them would grade every candidate against it.
     drifts = ([abs(control) for _b, _c, control in triplets]
-              if policy.name == "entropy_residual" else
+              if policy.name in ("entropy_residual", "pick_mismatch") else
               [abs(baseline - control) for baseline, _candidate, control in triplets])
     bound = _bounds(drifts, z)[2]
     if policy.name == "worst_nll" and len(drifts) >= _TAIL_EVENT_PROMPTS:
