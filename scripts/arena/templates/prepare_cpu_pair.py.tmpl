@@ -29,8 +29,7 @@ TAG, HANDOFF_TAR, HANDOFF_JSON, FEE_RAO = args.tag, args.handoff_tar, args.hando
 PLANE = Path("/root/cacheon-ops/@SLUG@-plane")
 SOURCE = Path(args.source).resolve(strict=True)
 GLM_CONFIG = Path("/root/cacheon-ops/stage/glm-baseline-20261005/monday-config")
-VENV_PY = "/root/cacheon-ops/venv/bin/python"       # GLM's live supervisor and relay interpreter (3.12)
-PROD_PY = "/root/miniconda3/envs/prod/bin/python"   # the chain SDK interpreter the live intakes use (3.10)
+VENV_PY = "/root/cacheon-ops/venv/bin/python"       # 3.12 like the arena images: a 3.10 intake rejected arena-valid source with the fee taken (2026-11-28)
 CHAIN = "wss://archive.sub.latent.to:443"           # GLM's live intake endpoint
 POD_HOST = args.pod_host
 ARENA = "@ARENA_ID@"
@@ -140,7 +139,7 @@ for mode, command in commands.items():
     (stage / unit).write_text("\n".join(rows))
 intake_unit = PLANE / "cacheon-@SLUG@-intake.service"
 if not intake_unit.exists():
-    intake = [PROD_PY, "-u", "-m", "cacheon.cli", "chain-validate", "--netuid", "14", "--network", CHAIN, "--intake-db", dispatch["intake_db"],
+    intake = [VENV_PY, "-u", "-m", "cacheon.cli", "chain-validate", "--netuid", "14", "--network", CHAIN, "--intake-db", dispatch["intake_db"],
               "--private-root", str(PLANE / "private"), "--publication-root", str(PLANE / "publications"),
               "--audit-log", str(PLANE / "state/chain-audit.jsonl"), "--intake-only", "--eval-cost-tao-rao", FEE_RAO]
     intake_unit.write_text("\n".join(["[Unit]", "Description=Cacheon @MODEL_PROFILE_KEY@ plane intake (intake only)", "After=network-online.target",
