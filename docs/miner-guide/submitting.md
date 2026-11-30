@@ -167,16 +167,11 @@ Then skip to [Inspect public chain state](#7-inspect-public-chain-state).
 
 ### 6. Submit — eval-cost gate on
 
-If the operator requires a TAO admission transfer, quote, dry-run `--pay`, then pay
-and commit. The default quote is 0.5 TAO (500,000,000 rao); another quote takes
-`--eval-cost-tao-rao <rao>` on `chain-eval-cost` and every `chain-submit`.
+Quote and dry-run before paying. The default fee is 0.5 TAO (500,000,000 rao). For a different published fee, pass `--eval-cost-tao-rao <rao>` to `chain-eval-cost` and each `chain-submit`.
 
 !!! warning "Verify the destination before paying"
-    Run `chain-eval-cost` from the same install you will use to submit. The
-    quoted destination must be `5CaNRu4dxJyfkMXzA8qMojj2WnesYc85RKKWrwBZsKqxrMSY`.
-    Intake with the wallet cutover accepts only this destination for transfers
-    included at or after block 9,618,765. If the quote shows the subnet owner
-    coldkey instead, update Cacheon and requote before using `--pay`.
+    Run `chain-eval-cost` from the same install you will use to submit. If the destination differs from `5CaNRu4dxJyfkMXzA8qMojj2WnesYc85RKKWrwBZsKqxrMSY`, update Cacheon and requote.
+    Intake with the wallet cutover requires this destination for transfers included at or after block 9,618,765.
 
 ```bash
 python -m cacheon.cli chain-eval-cost --netuid "$NETUID" --network "$NET"
