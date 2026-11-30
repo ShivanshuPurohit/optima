@@ -10,7 +10,9 @@ const replayLine = (r) => r && r.decode_tps[0] != null
 
 // What a graded replay row leads with. On 2026-10-01 a +6.13% PASS and a +1.06% PASS both read "PASS / qualified".
 const neededLine = (r) => `needed ${metricGain(r.required_speedup)} · ${r.passes}${r.pass_limit ? " of " + r.pass_limit : ""} passes`;
-const resultLine = (decision, r) => `<b${{PASS: ' style="color:var(--ok)"', FAIL: ' style="color:var(--bad)"'}[decision] || ""}>${esc(decision)} ${metricGain(r.speedup)}</b>
+// A result measured on a retired scale lists the operator's estimate for the current one; its own number stays in the title.
+const estimateMark = (r) => r.scale_estimate ? ` <span class="muted small" title="Measured ${metricGain(r.measured_speedup)} on the earlier scale">est.</span>` : "";
+const resultLine = (decision, r) => `<b${{PASS: ' style="color:var(--ok)"', FAIL: ' style="color:var(--bad)"'}[decision] || ""}>${esc(decision)} ${metricGain(r.speedup)}</b>${estimateMark(r)}
   <div class="muted small" title="${esc(r.detail)}">${neededLine(r)}</div><div class="muted small">${replayLine(r)}</div>`;
 
 function replayPerformance(speed, title) {

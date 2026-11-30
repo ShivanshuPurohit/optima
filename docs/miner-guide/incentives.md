@@ -3,7 +3,7 @@
 Cacheon does not reward the act of uploading a kernel. It rewards a measured
 improvement that passes complete qualification and settlement. When the
 operator enables the eval-cost gate, each admitted proposal must also transfer
-the published TAO amount to the current subnet owner coldkey; that transfer is an
+the published TAO amount to the published eval-cost wallet; that transfer is an
 anti-spam admission cost, not a reward.
 `--pay` freezes the quoted amount for about one hour (300 blocks) so the price cannot
 move while the transfer is in flight. The transfer may precede the reveal; if the

@@ -121,7 +121,10 @@ the pod transport. One directory holds them:
 | `steady_span` | optional, with `decode_floors`: a canonical decimal in (0, 1); each load is scored in seconds per warm turn until its active sessions fall below this share of the load, so the drain tail of the longest sessions does not set the window; written into the packet's goodput policy. A stock reference imports into a recommissioned pair across a change of this key, `cold_span` or `decode_floors` |
 | `cold_span` | optional, with `steady_span`: `true` starts each load's scored span when the host releases the cold round, and counts the cold round's turns, instead of starting at the first warm credit, which a candidate sets by when it finishes an opening; written into the packet's goodput policy |
 | `quality_every_load` | optional, `true`: the quality controls draw from every load's first timed window, not only the highest load's. A lower load replays the highest load's first sessions, so without it those turns are never quality-graded; written into the packet's replay settings and part of the workload identity |
-| `speed_policy_version` | optional: 21, 22 or 23, written into the packet's speed policy; 23 times one engine that owns the lane, 21 and 22 a prefill/decode pair |
+| `load_sessions` | optional, token slices only: each load's resident session count, at least the load. Each load replays its own sessions, consecutive in the sealed order from the highest load down, so the slice holds at least their sum and no conversation opens at two loads; part of the workload identity |
+| `flush_each_load`, `feedback_turns` | optional, `true`: flush device and host caches before every load; feed each turn's generated tokens into the next turn's prompt (token slices only). Both are part of the workload identity |
+| `service_contract`, `api_prices`, `decode_p10_floors`, `itl_bound_s`, `temperature` | optional, speed policy 24: the per-turn promise (decode tok/s, TTFT seconds, attainment), the list prices the span is valued at, each load's per-user decode p10 floor, the p99 stall bound in seconds, and the replay's sampling temperature; see [Scoring](scoring.md) |
+| `speed_policy_version` | optional: 21 to 24, written into the packet's speed policy; 23 and 24 time one engine that owns the lane, 21 and 22 a prefill/decode pair; 24 adds the list-value cost and the TTFT, tail-decode and stall gates |
 | `replay_windows` | optional: the scored windows per load, replacing the packet's |
 | `replay_warm_windows` | optional: the untimed windows before the scored ones, 0 to 2, replacing the packet's; time one stock lifetime on the node before sealing, since each window lasts as long as the slice's longest session at the model's per-user speed |
 | `tokens_per_prompt` | the largest recorded output budget of one turn in the sessions the replay serves; the commission refuses any other value |
@@ -131,7 +134,7 @@ the pod transport. One directory holds them:
 | `owner` | the dispatcher owner name of the commissioned pair |
 | `audit_control_delta_digests` | the registered controls' selected delta digests, sorted; a wrong control for this model's node address, so its audit runs after its speed failure |
 | `audit_row_floor_ppm` | optional: the node audit's per-row floor in ppm, absent at the 20000 (2%) default and at most 400000; set from `cacheon check --audit-row-floor-ppm` runs in which an honest lossy control passes and the wrong control fails |
-| `audit_sample_rate_ppm` | optional: the share of node calls in ppm that the eager audit replays against stock and grades, absent when it grades every call; each graded call replays stock twice and restores the state rows the call writes, so a model whose node calls carry a lot of state (every layer's rows on Inkling 2) needs a lower rate for its longest audit batch to finish inside the 30-minute batch bound. Keep enough expected graded calls per sealed slot over the audit plan to clear `audit_minimum_calls` |
+| `audit_sample_rate_ppm` | optional: the share of node calls in ppm that the eager audit replays against stock and grades, absent when it grades every call; each graded call replays stock twice and restores the state rows the call writes, so lower it only when the longest audit batch would not finish inside the 30-minute batch bound. Size it from the slot the audit plan calls least: at 25% a slot called 24 times fell under an `audit_minimum_calls` of 4 in 9% of audits and its bundle was held after passing speed (Inkling 2 Mini, 2026-11-30), so that arena grades every call |
 | `node.name` | the host class whose measured scheduler positions follow |
 | `node.architecture` | the GPU's sm target the deployment profile seals: `sm103` on B300, `sm90` on H200 |
 | `node.topology_class` | the GPU interconnect class the deployment profile seals: `nvlink-sxm6` on B300, `nvlink-sxm5` on H200 |
@@ -161,18 +164,24 @@ For an arena declaring `quality`, build its control receipt from keyed token log
 The baseline, independent stock, faithful optimization and damaged control must
 cover the same prompts and token budgets. Fit and validation panels have disjoint
 prompt IDs. The supplied speed witness contributes only its stored stock boots.
-The command exits if either panel fails to distinguish the controls.
+The command exits if either panel fails to distinguish the controls, or if a
+control names a prompt the operator's replay cannot draw from `--manifest`: a
+prompt ID is a digest over the slice, so membership proves which workload the
+controls were measured on. The receipt records that slice's digest.
 
 ```bash
 PYTHONPATH=. python scripts/arena/seal_quality_controls.py \
   --operator examples/arena_inputs/glm53flashpd/operator.json --baseline stock.json \
   --stock stock-repeat.json --positive faithful.json --negative damaged.json \
+  --manifest /path/to/workload/manifest.json \
   --speed-witness qualification-attempt.json --out quality-controls.json
 ```
 
 Pass `--quality-controls quality-controls.json` to `scripts/arena/render_operator.py`.
-The derived manifest binds the measured observations to the new commission. Verify the
-controls on the commissioned workload and run its off-chain twin before connecting it.
+The render refuses a receipt whose slice digest differs from the one the packet
+seals, and the commission refuses a packet whose slice differs from the files on
+disk, so the limits cannot reach a workload they were not measured on. Run the
+commission's off-chain twin before connecting it.
 
 ## 4. Render and review
 
@@ -245,6 +254,12 @@ sh /path/to/workers/<tag>/recovery-operator/twin_<slug>.sh /data/<arena> <tag> s
 sh /path/to/workers/<tag>/recovery-operator/twin_<slug>.sh /data/<arena> <tag> submit /path/to/control identity-aa-1
 sh /path/to/workers/<tag>/recovery-operator/twin_<slug>.sh /data/<arena> <tag> status
 ```
+
+For a pair commissioned inside another pair's root, set `ROOT=<root tag>` and
+use the root's copy of the script. A single-engine lane (policies 23 and 24)
+measures its stock reference on its first twin request, which ends
+`NO_DECISION`; measure every lane's reference this way before the pair
+connects, because a first claim that measures it parks that miner's row.
 
 A PD (policy 21) pair measures its stock reference here: the first two twin
 requests each measure one stock pair and end `NO_DECISION`, and the third

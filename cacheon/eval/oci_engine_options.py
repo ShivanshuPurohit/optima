@@ -10,6 +10,8 @@ import math
 import re
 from typing import Mapping
 
+from cacheon.seams import SEEDED_SAMPLING_ENV
+
 
 ENGINE_KWARG_KINDS: Mapping[str, str] = {
     **dict.fromkeys("""
@@ -65,7 +67,10 @@ ENGINE_ENV_KINDS: Mapping[str, str] = dict.fromkeys(
      "MC_INTRANODE_NVLINK", "MC_TCP_ENABLE_CONNECTION_POOL", "SGLANG_MOONCAKE_CUSTOM_MEM_POOL",
      # Parallel MADV_HUGEPAGE prefaulting for HiCache host pools: cut 394 GB Inkling H200 boot alloc from
      # 124.9 s to 16.2 s and SIGKILL teardown from 47.3 s to 8.8 s (2026-11-27).
-     "SGLANG_HICACHE_HOST_PARALLEL_ALLOC_THREADS"), "token")
+     "SGLANG_HICACHE_HOST_PARALLEL_ALLOC_THREADS",
+     # "1" serves every sampled token as its request's seeded pick, under speculation too, and has the teacher
+     # report that pick for each scored position (cacheon.integrations.sglang_seeded).
+     SEEDED_SAMPLING_ENV), "token")
 _ROLE_FIELDS = frozenset({"engine_kwargs", "engine_env", "servers", "routing_policy"})
 
 _TOKEN = re.compile(r"[A-Za-z0-9_.:+/@-]{1,256}\Z")

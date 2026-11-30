@@ -249,12 +249,58 @@
 # ORE3 fp32 teacher Shannon entropy martingale D_t=-log p_t(y_t)-H(p_t) via logprob_processor hook; Policy 24
 # crossover_runtime >=23 fix; Inkling L=6:48/L=8:115, chunk=32768, ORE3 limits: cacheon +42 (oci_session_worker
 # 930->905, reference_quality 895<900), examples -1 (649), scripts +13 (sealer + these notes), tests +170.
+# A re-time on a new scale replaces the carried record for the payment bar and the crown lineage (Inkling's
+# 2.1454 policy-23 crown measures near 1.40 under policy 24: carried, the bar was 2.1776 and every PASS under
+# 2.1454 was held lost_potential): cacheon +43/-31 (+12), docs +18/-4 (+14), tests +13/-6 (+7), +4 notes. No
+# deletion was available; next: the unused `contract` argument of effective_revenue_summary and its plumbing.
+# Sealed load_sessions give each load its own consecutive sessions (a lower load that replayed the top load's
+# first conversations let state kept outside the flushed cache carry opening prefixes across loads), and the
+# candidate entropy-residual bound is on the mean over graded tokens (one vote per prompt let short turns set the
+# noise: twice the error on the native slice): cacheon +78/-71 (+7; deletes the dead `contract` plumbing and the
+# unread usd_per_gpu_hr, gpus and ideal_cached outputs of api_revenue), docs +12/-3 (+9), scripts +8/-6 (+2) and
+# these 6 notes, tests +76/-31 (+45; two regression scopes on one shared token-slice fixture, three hand-built).
+# Version 24 pays a candidate for its slower lifetime (pristine T judges only the last lifetime's text, so the mean
+# paid half the gain of an unjudged fast lifetime): cacheon +3/-1 (+2), docs +5, tests +9, +3 notes. No deletion
+# was available; next: the AIPerf/ReplayBridge path named above, once every arena replays multi_turn_tokens.
+# Inkling's sealed floors and quality limits from the H200 stock lifetimes and the six-lifetime teacher panel
+# (three two-sided metrics at a 2-nat tail on 128 turns; the merged limits on 32 turns left a residual shift of
+# 0.03 unresolved, these 0.012), the sealer's tail_rate, and the twin's ROOT for pairs inside another root:
+# docs +61/-1 (+60, the measured tables), examples +29/-14 (+15; deletes the README's copy of the agent-trace
+# numbers), scripts +4/-2 (+2) and these 5 notes. Next deletion as above.
+# The dashboard lists results measured on a retired scale at the operator's estimate for the current one (a
+# commission that changes what the speedup measures re-times only the last winner; Inkling's 2.15x winner reads
+# 1.4x under policy 24 while earlier rows still listed 1.7x to 2.1x): dashboard +56/-7 (+49), tests +22/-4 (+18),
+# and these 4 notes. No deletion was available; next deletion as above.
+# Four refusals the two-week audit proved missing (2026-11-28): the tokenizer preflight counts the evaluator's own
+# sessions per load (it counted 8 where 163 replayed), a reopened read without its largest gap is refused, an
+# entropy_residual calibration needs feedback turns, and quality controls carry the slice they were replayed on:
+# cacheon +26/-10 (+16), docs +9/-3 (+6), scripts +36/-3 (+33) and these 5 notes. Deletes the preflight's private
+# session count and the reopen's None exemption; next deletion as above.
+# Seeded sampling under speculation, recomputed by the teacher (review 2026-11-28: under DSpark a sampled token was
+# no function of any seed, so answers prepared ahead graded like served ones): the engine integration, each
+# request's seed from its retained nonce, ORQ5 role seeds, pick_mismatch and its commission check. cacheon +435/-39
+# (+396), docs +39/-1 (+38), examples +5, tests +123, scripts +5/-2 (+3), one file ceiling and these 7 notes.
+# reference_quality.py enters the 900 band at 913: two evidence fields and the metric belong to its record types.
+# No deletion was available (0 islands; the deletions named above are done or held by retained mainnet packets);
+# next: entropy_residual and its teacher hook, once a seeded calibration shows pick_mismatch fails what it fails.
+# Pristine T's request carries each control's seed (2026-11-29: the runner rebuilt the roles without it, so a
+# seeded arena's teacher would have answered with argmaxes): cacheon +5/-5, tests +13/-2 (+11) and these 2 notes.
+# Pristine T's request sends the baseline's prompt once (2026-11-29: one draw in nine passed the request's byte
+# bound after a speed PASS): cacheon +13/-4 (+9; the runner shrinks a line), docs +3, tests +4/-4, these 4 notes.
+# No deletion was available; next: the frame round trip between a lifetime's stored reference inputs and
+# _reference_request / _raw_artifact (_selected_frames, selected_frames), which rebuilds roles it already holds.
+# pick_excess (2026-11-29 calibration: the mean pick limit passed a lifetime with 2% of its turns stored 9 times in
+# 10, and a copy of the winner leaves that much room under the review's size hold): one summary field, the metric,
+# the sealer's measurement and the commission check. cacheon +34/-33 (+1), docs +16/-1 (+15), examples +5/-1 (+4),
+# scripts +5/-3 (+2), tests +18/-9 (+9) and these 6 notes. reference_quality.py stays at 913 by merging its two
+# rollout type checks. entropy_residual stays: it resolves sharpening twice as finely as the pick and tail limits.
+# Next deletion: the top-k distribution path in reference_quality.py, which the commission refuses for any arena.
 (root) 1164
 .github 338
-cacheon 94105
+cacheon 94547
 cacheon_kernels 936
-dashboard 4421
-docs 13698
-examples 649
-scripts 4865
-tests 15223
+dashboard 4470
+docs 13850
+examples 671
+scripts 4953
+tests 15445

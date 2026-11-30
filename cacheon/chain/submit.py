@@ -14,6 +14,7 @@ from pathlib import Path
 from cacheon.bundle_hash import content_hash
 from cacheon.chain import post_reveal_commitment
 from cacheon.chain.eval_cost import (
+    EVAL_COST_WALLET,
     EvalCostCommitError,
     EvalCostError,
     EvalCostPolicy,
@@ -23,7 +24,6 @@ from cacheon.chain.eval_cost import (
 from cacheon.chain.eval_cost_payment import (
     current_eval_cost_block,
     pay_eval_cost_tao,
-    read_subnet_owner_coldkey,
     reopen_unused_eval_cost_payment,
 )
 from cacheon.chain.payload import encode_payload
@@ -75,13 +75,8 @@ def submit_bundle(
     resolved_index = 0
     if pay:
         request = EvalCostRequest(netuid=netuid, hotkey=hotkey, content_hash=ch)
-        policy = _eval_cost_policy(eval_cost_policy)
-        if subtensor is not None:
-            at_block = current_eval_cost_block(subtensor)
-            dest = read_subnet_owner_coldkey(subtensor, netuid, block=at_block)
-            policy = replace(policy, destination=dest)
-        else:
-            at_block = 0
+        policy = replace(_eval_cost_policy(eval_cost_policy), destination=EVAL_COST_WALLET)
+        at_block = current_eval_cost_block(subtensor) if subtensor is not None else 0
         quote = quote_eval_cost(request, policy=policy, at_block=at_block)
         payment = pay_eval_cost_tao(
             subtensor, wallet, request, quote, dry_run=dry_run

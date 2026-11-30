@@ -245,6 +245,11 @@ def render_quality(packet: Path, policy: dict, receipt: Path) -> None:
     controls = json.loads(receipt.read_bytes())
     if controls["policy"] != policy or not 1 < policy["select_count"] <= 4096:
         raise SystemExit("quality controls differ from the operator policy")
+    # The sealer proved every control prompt belongs to this slice; the commission proves the packet's slice is the
+    # one on disk. Between them the limits cannot reach a workload they were not measured on.
+    sealed = re.search(r'"slice_digest": "([0-9a-f]{64})"', (packet / "qualification_capabilities.py").read_text())
+    if sealed is None or controls.get("slice_digest") != sealed[1]:
+        raise SystemExit("quality controls were measured on a different workload than the packet seals")
     adapter = packet / "cacheon_b300_qualification_adapter.py"
     text = adapter.read_text()
     begin = text.index("def _threshold(context):")

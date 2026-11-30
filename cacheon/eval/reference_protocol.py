@@ -22,6 +22,10 @@ EVIDENCE_MAGIC = b"ORE1"
 MIXED_REQUEST_MAGIC = b"ORQ2"
 TOKEN_REQUEST_MAGIC = b"ORQ3"
 ROLE_TOKEN_REQUEST_MAGIC = b"ORQ4"
+# ORQ4 with each role's sampling seed after its inputs. The evidence wire is ORQ4's: the token that was the
+# teacher's argmax is its seeded pick.
+SEEDED_REQUEST_MAGIC = b"ORQ5"
+_ROLE_MAGICS = (ROLE_TOKEN_REQUEST_MAGIC, SEEDED_REQUEST_MAGIC)
 MIXED_EVIDENCE_MAGIC = b"ORE2"
 ENTROPY_EVIDENCE_MAGIC = b"ORE3"
 FRAME_HEADER_BYTES = 8
@@ -48,6 +52,7 @@ _LOGPROB_MAX = 1e-4
 _REQUEST_HEADER = struct.Struct(">16s32s32s16s16sIIIH2x")
 _PROMPT_HEADER = struct.Struct(">32sI")
 _U32 = struct.Struct(">I")
+_SEED = struct.Struct(">Q")
 _EVIDENCE_HEADER = struct.Struct(">16s32s32s32s16s16sIIIIH2x")
 _EVIDENCE_PROMPT = struct.Struct(">32sI32s")
 _TOKEN_EVIDENCE = struct.Struct(">fI")
@@ -105,8 +110,12 @@ class ReferenceRoleInput:
     output_ids: tuple[int, ...]
     supports: tuple[tuple[int, ...], ...]
     input_ids: tuple[int, ...] = field(default=(), metadata={"wire_optional": True})
+    # The seed the role's engine sampled this response with (cacheon.integrations.sglang_seeded).
+    seed: int | None = field(default=None, metadata={"wire_optional": True})
 
     def __post_init__(self) -> None:
+        if self.seed is not None:
+            _integer(self.seed, "role sampling seed", 0, 2**63 - 1)
         outputs = tuple(
             _integer(value, "output token ID", 0, MAX_TOKEN_ID)
             for value in _tuple(self.output_ids, "output IDs")
@@ -204,6 +213,9 @@ class ReferenceRequest:
             raise ReferenceProtocolError("reference prompts must be unique and digest-sorted")
         if len({bool(row.input_ids) for row in prompts}) != 1:
             raise ReferenceProtocolError("reference request mixes text and canonical inputs")
+        seeded = {role.seed is not None for row in prompts for role in row.roles}
+        if len(seeded) != 1 or (seeded == {True} and not prompts[0].input_ids):
+            raise ReferenceProtocolError("reference request seeds every role of canonical inputs or none")
         total_text = sum(len(row.input_bytes) for row in prompts)
         if total_text > MAX_TOTAL_PROMPT_BYTES:
             raise ReferenceProtocolError("reference prompt bytes exceed the aggregate bound")
@@ -237,6 +249,8 @@ class ReferenceRequest:
 
     @property
     def request_magic(self) -> bytes:
+        if self.prompts[0].roles[0].seed is not None:
+            return SEEDED_REQUEST_MAGIC
         if self.has_role_inputs:
             return ROLE_TOKEN_REQUEST_MAGIC
         if bool(self.prompts[0].input_ids):
@@ -245,7 +259,7 @@ class ReferenceRequest:
 
     @property
     def evidence_magic(self) -> bytes:
-        if self.request_magic == ROLE_TOKEN_REQUEST_MAGIC:
+        if self.request_magic in _ROLE_MAGICS:
             return ENTROPY_EVIDENCE_MAGIC
         return MIXED_EVIDENCE_MAGIC if self.request_magic != REQUEST_MAGIC else EVIDENCE_MAGIC
 
@@ -325,9 +339,10 @@ class ReferenceEvidence:
 
 def _request_payload_size(request: ReferenceRequest) -> int:
     total = _REQUEST_HEADER.size
-    per_role = request.request_magic == ROLE_TOKEN_REQUEST_MAGIC
+    per_role = request.request_magic in _ROLE_MAGICS
+    seeds = _ROLE_COUNT * _SEED.size if request.request_magic == SEEDED_REQUEST_MAGIC else 0
     for prompt, count in zip(request.prompts, request.token_counts, strict=True):
-        geometry = _ROLE_COUNT * count * (1 + request.support_width) * _U32.size
+        geometry = _ROLE_COUNT * count * (1 + request.support_width) * _U32.size + seeds
         role_inputs = sum(_U32.size + len(role.input_bytes) for role in prompt.roles) if per_role else 0
         total += (_PROMPT_HEADER.size + len(prompt.input_bytes) + geometry + role_inputs
                   + (_U32.size if request.request_magic != REQUEST_MAGIC else 0))
@@ -369,10 +384,12 @@ def encode_reference_request(request: ReferenceRequest) -> bytes:
             payload.extend(_U32.pack(count))
         payload.extend(text)
         for role in prompt.roles:
-            if request.request_magic == ROLE_TOKEN_REQUEST_MAGIC:
+            if request.request_magic in _ROLE_MAGICS:
                 rbytes = role.input_bytes
                 payload.extend(_U32.pack(len(rbytes)))
                 payload.extend(rbytes)
+            if role.seed is not None:
+                payload.extend(_SEED.pack(role.seed))
             for token in role.output_ids:
                 payload.extend(_U32.pack(token))
             for support in role.supports:
@@ -385,7 +402,7 @@ def encode_reference_request(request: ReferenceRequest) -> bytes:
 
 def decode_reference_request(frame: bytes) -> ReferenceRequest:
     magic = (frame[:4] if isinstance(frame, bytes)
-             and frame[:4] in (MIXED_REQUEST_MAGIC, TOKEN_REQUEST_MAGIC, ROLE_TOKEN_REQUEST_MAGIC) else REQUEST_MAGIC)
+             and frame[:4] in (MIXED_REQUEST_MAGIC, TOKEN_REQUEST_MAGIC, *_ROLE_MAGICS) else REQUEST_MAGIC)
     payload = _payload(frame, magic, MAX_REQUEST_BYTES, "reference request")
     if len(payload) < _REQUEST_HEADER.size:
         raise ReferenceProtocolError("reference request binding is truncated")
@@ -414,7 +431,7 @@ def decode_reference_request(frame: bytes) -> ReferenceRequest:
         if text_size > MAX_PROMPT_BYTES:
             raise ReferenceProtocolError("reference prompt exceeds its byte bound")
         raw = take(text_size)
-        is_tokens = magic in (TOKEN_REQUEST_MAGIC, ROLE_TOKEN_REQUEST_MAGIC)
+        is_tokens = magic in (TOKEN_REQUEST_MAGIC, *_ROLE_MAGICS)
         if is_tokens:
             if text_size % _U32.size:
                 raise ReferenceProtocolError("canonical input bytes are not aligned token IDs")
@@ -427,16 +444,17 @@ def decode_reference_request(frame: bytes) -> ReferenceRequest:
         roles = []
         for _role in range(_ROLE_COUNT):
             role_ids: tuple[int, ...] = ()
-            if magic == ROLE_TOKEN_REQUEST_MAGIC:
+            if magic in _ROLE_MAGICS:
                 rsize = _U32.unpack(take(_U32.size))[0]
                 if rsize > MAX_PROMPT_BYTES or rsize % _U32.size:
                     raise ReferenceProtocolError("role canonical input bytes are invalid")
                 role_ids = tuple(row[0] for row in struct.iter_unpack(">I", take(rsize)))
+            seed = _SEED.unpack(take(_SEED.size))[0] if magic == SEEDED_REQUEST_MAGIC else None
             outputs = tuple(_U32.unpack(take(_U32.size))[0] for _ in range(count))
             supports = tuple(tuple(
                 _U32.unpack(take(_U32.size))[0] for _ in range(support_width)
             ) for _ in range(count))
-            roles.append(ReferenceRoleInput(outputs, supports, role_ids))
+            roles.append(ReferenceRoleInput(outputs, supports, role_ids, seed))
         prompts.append(ReferencePromptInput(prompt_digest.hex(), "" if is_tokens else text,
                                            tuple(roles), text if is_tokens else ()))
     if offset != len(payload):
@@ -457,7 +475,7 @@ def request_sha256(request: ReferenceRequest) -> str:
 def read_reference_request(read: Callable[[int], bytes]) -> ReferenceRequest:
     """Bound the frame before reading its payload from the worker's exact reader."""
     header = read(FRAME_HEADER_BYTES)
-    if header[:4] not in (REQUEST_MAGIC, MIXED_REQUEST_MAGIC, TOKEN_REQUEST_MAGIC, ROLE_TOKEN_REQUEST_MAGIC):
+    if header[:4] not in (REQUEST_MAGIC, MIXED_REQUEST_MAGIC, TOKEN_REQUEST_MAGIC, *_ROLE_MAGICS):
         raise ReferenceProtocolError("reference request frame magic/version mismatch")
     size = _U32.unpack(header[4:])[0]
     if size > MAX_REQUEST_BYTES:
@@ -599,7 +617,7 @@ def decode_reference_evidence(frame: bytes, request: ReferenceRequest) -> Refere
 __all__ = [
     "ENTROPY_EVIDENCE_MAGIC", "EVIDENCE_MAGIC", "FRAME_HEADER_BYTES", "MAX_EVIDENCE_BYTES",
     "MAX_DERIVED_LOGPROBS", "MAX_REQUEST_BYTES", "MAX_SUPPORT_UNION",
-    "REQUEST_MAGIC", "MIXED_REQUEST_MAGIC", "TOKEN_REQUEST_MAGIC", "ROLE_TOKEN_REQUEST_MAGIC", "MIXED_EVIDENCE_MAGIC", "ROLE_NAMES", "ReferenceEvidence",
+    "REQUEST_MAGIC", "MIXED_REQUEST_MAGIC", "TOKEN_REQUEST_MAGIC", "ROLE_TOKEN_REQUEST_MAGIC", "SEEDED_REQUEST_MAGIC", "MIXED_EVIDENCE_MAGIC", "ROLE_NAMES", "ReferenceEvidence",
     "ReferencePromptEvidence",
     "ReferencePromptInput", "ReferenceProtocolError", "ReferenceRequest",
     "ReferenceRoleEvidence", "ReferenceRoleInput", "ReferenceTokenEvidence",

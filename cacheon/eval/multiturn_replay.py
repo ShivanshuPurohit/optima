@@ -31,9 +31,9 @@ def _lcp_len(left: list[int] | tuple[int, ...], right: list[int] | tuple[int, ..
     return i
 
 
-def _load_session_turns(current: SliceManifest, sessions: int) -> list[tuple[str, list[dict]]]:
+def _load_session_turns(current: SliceManifest, sessions: int, start: int = 0) -> list[tuple[str, list[dict]]]:
     rows: list[tuple[str, list[dict]]] = []
-    for index, session in enumerate(current.sessions[:sessions]):
+    for index, session in enumerate(current.sessions[start:start + sessions], start):
         path = current.directory / f"{index:03d}_{session.id}.json"
         trace = json.loads(path.read_text(encoding="utf-8"))
         turns = trace.get("turns")
@@ -72,11 +72,11 @@ def _turn_prompt(
 
 def reconstruct_turn_inputs(
     current: SliceManifest, sessions: int, outputs_by_turn: dict[tuple[str, int], tuple[int, ...]],
-    *, feedback: bool,
+    *, feedback: bool, start: int = 0,
 ) -> dict[tuple[str, int], tuple[int, ...]]:
     """Deterministically reconstruct every turn's canonical input IDs from the sealed slice and retained outputs."""
     result: dict[tuple[str, int], tuple[int, ...]] = {}
-    for root_id, turns in _load_session_turns(current, sessions):
+    for root_id, turns in _load_session_turns(current, sessions, start):
         prev_prompt: tuple[int, ...] | None = None
         prev_out: tuple[int, ...] | None = None
         for ordinal in range(len(turns)):
@@ -95,7 +95,7 @@ async def run_multiturn_load_read(session, plan, current: SliceManifest, load: i
     output = plan.output_directory
     output.mkdir(parents=True, exist_ok=False)
     nsess = plan.sessions_at(load)
-    traces = _load_session_turns(current, nsess)
+    traces = _load_session_turns(current, nsess, plan.session_start(load))
     offset_ns = time.time_ns() - round(session.clock() * 1e9)
     (output / "clock.json").write_text(json.dumps({
         "clock": "host-monotonic-to-unix-ns", "offset_ns": offset_ns,

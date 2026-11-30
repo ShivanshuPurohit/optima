@@ -85,8 +85,8 @@ class GoodputPolicy:
     # candidate sets that credit by when it finishes an opening, so holding every opening hid the cold round from
     # the clock (slot audit #1, 2026-11-23; owner 2026-11-24). Sealed with steady_span.
     cold_span: float = field(default=0.0, metadata={"wire_optional": True})
-    # Commercial API list prices (USD/1M tokens): when sealed (policy 24+), score effective API $/GPU-hr
-    # using validator-sealed ideal cached input and per-turn decode/TTFT/ITL quality weights.
+    # Commercial API list prices (USD/1M tokens): when sealed (policy 24+), score list value per span second
+    # at validator-sealed ideal cached input; decode, TTFT and ITL are separate gates, never weights.
     api_prices: ApiPriceTable | None = field(default=None, metadata={"wire_optional": True})
     # Hard per-load streaming stall bound (host-observed max inter-token gap p99 in seconds; 0 = off).
     itl_bound_s: float = field(default=0.0, metadata={"wire_optional": True})
@@ -218,7 +218,7 @@ class GoodputReadSet:
     reference_boots: int = field(default=0, metadata={"wire_optional": True})
     payment_bar: str = field(default="", metadata={"wire_optional": True})
     reference_lane: str = field(default="", metadata={"wire_optional": True})
-    # A load below the first replays a prefix of the first load's sessions: its roots, sorted, per load.
+    # Per load, its roots, sorted: a prefix of the first load's sessions, or its own under sealed load_sessions.
     load_roots: tuple[tuple[int, tuple[str, ...]], ...] = field(default=(), metadata={"wire_optional": True})
 
     def __post_init__(self):
@@ -257,7 +257,7 @@ class GoodputReadSet:
         return tuple(dict.fromkeys(read.load for read in self.incumbent))
 
     def work(self, load: int) -> dict[str, tuple[int, int]]:
-        """The sealed fixed work of one load: every root at the first load, a prefix of them below it."""
+        """The sealed fixed work of one load: the roots the read set names for it, every root when it names none."""
         work = {root: (main, inner) for root, main, inner in self.expected}
         roots = dict(self.load_roots).get(load)
         return work if roots is None else {root: work[root] for root in roots}
@@ -513,16 +513,13 @@ def open_reference(plan, *, executor, model_mount, evidence_root, deadline):
 
 
 def _work(replay):
-    """The read set's fixed work across every sealed load (supports decoupled per-load session counts)."""
-    max_sessions = max(replay.sessions_at(load) for load in replay.loads)
-    expected = tuple(sorted((root, main, inner) for root, (main, inner) in replay.slice.expected_work(max_sessions).items()))
-    if replay.sessions_at(replay.loads[0]) == max_sessions:
-        roots = tuple((load, tuple(sorted(replay.slice.expected_work(replay.sessions_at(load)))))
-                      for load in replay.loads[1:])
-    else:
-        roots = tuple((load, tuple(sorted(replay.slice.expected_work(replay.sessions_at(load)))))
-                      for load in replay.loads)
-    return dict(expected=expected, load_roots=roots)
+    """The read set's fixed work across every sealed load: every load's own sessions, and which roots each replays."""
+    work = {load: replay.work_at(load) for load in replay.loads}
+    union = {root: turns for rows in work.values() for root, turns in rows.items()}
+    expected = tuple(sorted((root, main, inner) for root, (main, inner) in union.items()))
+    # The first load's roots stay implicit when they are the whole fixed work, as retained read sets carry them.
+    named = replay.loads[1:] if len(work[replay.loads[0]]) == len(union) else replay.loads
+    return dict(expected=expected, load_roots=tuple((load, tuple(sorted(work[load]))) for load in named))
 
 
 def run_reference_speed(plan, *, executor, model_mount, reference, evidence_root, deadline, clock,
@@ -679,7 +676,7 @@ def _validate_replay_sessions(sessions, replay):
     """Bind every retained read to the host requests of the engine session that produced it."""
     from cacheon.eval.crossover_runtime import _validate_execution_binding, _expected_lane_digest
 
-    counts = [replay.slice.turns(replay.sessions_at(load)) for load in replay.loads]
+    counts = [replay.turns_at(load) for load in replay.loads]
     for reads, execution, arm, controls in sessions:
         _validate_execution_binding(execution, arm)
         session = execution.session
@@ -714,7 +711,9 @@ def _validate_replay_sessions(sessions, replay):
                 if (record.request_start_ns != offset + round(row.request_started_at * 1e9)
                     or record.first_token_ns != offset + round((row.request_started_at + row.prompt_latencies[0][0]) * 1e9)
                     or record.request_end_ns != offset + round(row.response_completed_at * 1e9)
-                    or (record.max_itl_ns is not None and record.max_itl_ns != expected_itl)
+                    # Equal, never merely absent: the stall percentile skips a record without a gap, so a record
+                    # that dropped the host's gap regraded clean and left the stall gate (two-week audit, 2026-11-28).
+                    or record.max_itl_ns != expected_itl
                     or (record.prompt_tokens, record.output_tokens) != (prompt.prompt_tokens, len(prompt.output_ids))
                     or row.token_numerator != record.output_tokens
                     or row.response_completed_at > session.session_completed_at):

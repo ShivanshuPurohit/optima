@@ -39,7 +39,7 @@ from cacheon.eval.oci_backend import (
 )
 from cacheon.eval.oci_outer_session import SessionExecutionPlan
 from cacheon.eval.oci_process import OCIQuiescenceReceipt
-from cacheon.eval.qualification_trajectories import _rollout
+from cacheon.eval.qualification_trajectories import _rollout, _teacher_role_inputs
 from cacheon.eval.qualification_continuation import (
     AuditContinuation, QualificationContinuation, QualificationContinuationError,
     QualityContinuation,
@@ -1392,13 +1392,12 @@ def _reference_request(
     lifecycle: ResidentMarginalLifecycleEvidence, authority: CandidateAuthority, selection: SelectionReceipt,
     *, session_id: str, plan_digest: str, request_id: str, nonce: str, index: int,
 ) -> ReferenceRequest:
-    role_inputs = {row.prompt_digest: tuple(r.input_ids for r in row.roles) for row in lifecycle.crossover.reference_inputs}
+    role_inputs = _teacher_role_inputs(lifecycle)
     prompts = []
     for prompt_digest, prompt_text, frames in _selected_frames(lifecycle, authority.selected_delta_digest, selection.selected_prompt_digests):
-        per_role_ids = role_inputs.get(prompt_digest, ((), (), ()))
-        roles = tuple(ReferenceRoleInput(
-            tuple(frame["output_ids"]), tuple(tuple(sorted(row[1] for row in pos)) for pos in frame["top_logprobs"]), ids,
-        ) for frame, ids in zip(frames, per_role_ids, strict=True))
+        roles = tuple(ReferenceRoleInput(  # each role's seed has pristine T recompute a seeded arena's picks
+            tuple(frame["output_ids"]), tuple(tuple(sorted(row[1] for row in pos)) for pos in frame["top_logprobs"]), *role,
+        ) for frame, role in zip(frames, role_inputs.get(prompt_digest, (((), None),) * 3), strict=True))
         prompts.append(ReferencePromptInput(
             prompt_digest, prompt_text if isinstance(prompt_text, str) else "", roles,
             () if isinstance(prompt_text, str) else prompt_text,

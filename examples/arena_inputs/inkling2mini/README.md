@@ -25,15 +25,24 @@ An explicit `hicache_ratio` also turns off SGLang's host-memory auto-sizing. Ink
 tensor-parallel MoE combine uses NVLink multicast, so unlike the prefill/decode arenas
 this configuration leaves multicast on and is not TEE-shaped.
 
-On the AgentX agent traces at 20 and 30 sessions per GPU, the larger pools and the host
-tier did better than SGLang's defaults (2026-11-23):
-
-- prefix hit rate rose from 88.3% and 82.0% to 90.9% and 90.3%;
-- median per-user speed rose from 34 and 19 to 39 and 29 tokens/s.
-
 A boot with a warm compile cache takes about three minutes. The
 [results](../../../docs/results/inkling-2-mini-h200.md) record the lane-width choice
-and these runs.
+and the agent-trace runs behind the larger pools and the host tier.
+
+## Qualification inputs
+
+`operator.json` seals speed policy 24 on a private slice of 163 recorded coding-agent
+conversations, 12 turns each, rendered with the checkpoint's own chat template. A
+lifetime replays 115 of them at 8 streams and the other 48 at 6 streams, at temperature
+1, each turn's generated tokens fed into the next prompt and the caches flushed between
+the loads. No conversation opens at both loads. `engine-config.json` sets
+`CACHEON_SEEDED_SAMPLING`, so every sampled token is the request's seeded pick and the
+`quality` limits include `pick_mismatch` and `pick_excess`.
+
+The floors come from stock alone, and a change of host, image or engine options
+re-measures them. The
+[results](../../../docs/results/inkling-2-mini-h200.md#policy-24-stock-lifetimes) give
+the rule, the stock lifetimes and the quality controls behind the `quality` limits.
 
 ## Development check
 
@@ -55,10 +64,9 @@ Three targets bind on this model:
 - `prefix_cache` binds the scheduler's tree cache.
 - `engine` binds the queue order and the listed scheduler decisions.
 
-The audit role grades every call of an audited node. On these requests the MoE identity
-control spent 17 of its 21 minutes there, so allow for that in the timeout. The
+The audit role grades every call of an audited node, so allow for it in the timeout. The
 [results](../../../docs/results/inkling-2-mini-h200.md#slot-checks) list each control's
-verdict.
+verdict and wall time.
 
 Build the qualification image from the repository root, then check a bundle:
 

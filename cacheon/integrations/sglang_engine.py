@@ -56,7 +56,7 @@ def _resolve(address: str):
     _refuse(address, "names no module of this engine", LookupError)
 
 
-_SAMPLING_GUARD_ATTRS = ("temperature", "top_p", "top_k", "min_p", "ignore_eos")
+_SAMPLING_GUARD_ATTRS = ("temperature", "top_p", "top_k", "min_p", "ignore_eos", "sampling_seed")
 
 
 def _snapshot_sampling_params(args, kwargs) -> list[tuple[object, tuple[object, ...]]]:

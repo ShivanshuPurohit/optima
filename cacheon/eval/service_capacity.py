@@ -235,14 +235,11 @@ def steady_span_cost(read: LoadRead, expected: dict[str, tuple[int, int]], share
     return duration_s / len(scored)
 
 
-def _read_cost(
-    read: LoadRead, expected: dict[str, tuple[int, int]], *,
-    steady_span: float, cold_span: bool, prices: ApiPriceTable | None, contract: ServiceContract,
-) -> float:
+def _read_cost(read: LoadRead, expected: dict[str, tuple[int, int]], *,
+               steady_span: float, cold_span: bool, prices: ApiPriceTable | None) -> float:
     if prices is not None:
         duration_s, scored = _scored_span(read, expected, steady_span, cold_span)
-        cost, _ = effective_revenue_summary(scored, duration_s, prices=prices, contract=contract)
-        return cost
+        return effective_revenue_summary(scored, duration_s, prices)
     return (steady_span_cost(read, expected, steady_span, cold_span) if steady_span
             else fixed_work_rate(read, expected).elapsed_s)
 
@@ -284,7 +281,7 @@ class ServiceVerdict:
 
 def _boot_costs(reads: Sequence[LoadRead], arm: str, expected: dict[int, dict[str, tuple[int, int]]],
                 steady_span: float = 0.0, cold_span: bool = False, *,
-                prices: ApiPriceTable | None = None, contract: ServiceContract | None = None) -> list[dict[int, list[float]]]:
+                prices: ApiPriceTable | None = None) -> list[dict[int, list[float]]]:
     """Split one arm's reads into engine lifetimes; a lifetime replays each load once, numbering its windows from 1."""
     boots: list[dict[int, list[float]]] = []
     for read in reads:
@@ -297,9 +294,7 @@ def _boot_costs(reads: Sequence[LoadRead], arm: str, expected: dict[int, dict[st
                 boots.append({})
             boots[-1][read.load] = []
         boots[-1][read.load].append(_read_cost(
-            read, expected[read.load], steady_span=steady_span, cold_span=cold_span,
-            prices=prices, contract=contract,
-        ))
+            read, expected[read.load], steady_span=steady_span, cold_span=cold_span, prices=prices))
     return boots
 
 
@@ -361,9 +356,8 @@ def reference_grade(
     ``decode_floors`` (version 20 on) also holds each load's pooled per-user decode p50 to its sealed floor at
     every look: a candidate below it fails, since served tokens bought by slowing every user are not
     revenue at the sealed price. A stock reference below it is a mis-sealed load that ``open_reference``
-    refuses before any candidate boot, never a candidate FAIL. When ``prices``, ``decode_p10_floors`` or
-    ``itl_bound_s`` are sealed (version 24), cost is inverse effective API revenue ($/GPU-hr at ideal cached
-    billing weighted by per-turn decode/TTFT/ITL attainment) and per-load p10 decode and p99 ITL are gated too.
+    refuses before any candidate boot, never a candidate FAIL. Sealed ``prices`` (version 24) make cost the span
+    over its turns' list value at ideal cached billing, and gate per-load TTFT p95, decode p10 and ITL p99 too.
     """
     if (not candidate or len(reference) < 2 or not 0 < error_rate < 0.5 or type(boots) is not int
         or not 2 <= boots <= 4 or any(not math.isfinite(v) or v < 0 for v in (window_noise, boot_noise))
@@ -378,7 +372,7 @@ def reference_grade(
             or len(set(starts)) != len(starts)
             or any(shapes.setdefault(read.load, shape) != shape for read in every for shape in (_work_shapes(read),))):
         raise ServiceEvidenceError("reference and candidate reads differ in lane, work or identity")
-    lifetimes = [_boot_costs(arm, role, expected, steady_span, cold_span, prices=prices, contract=contract)
+    lifetimes = [_boot_costs(arm, role, expected, steady_span, cold_span, prices=prices)
                  for arm, role in ((reference, "incumbent"), (candidate, "candidate"), (sentinel, "incumbent"))]
     if any(list(lifetime) != list(lifetimes[0][0]) for rows in lifetimes for lifetime in rows):
         raise ServiceEvidenceError("reference and candidate lifetimes replay different loads")
@@ -398,7 +392,9 @@ def reference_grade(
         raise ServiceEvidenceError("reference comparison exceeds its sealed boots")
     reference_mean = math.fsum(row[0] for row in stock) / len(stock)
     reference_variance = math.fsum(row[1] for row in stock) / len(stock) ** 2
-    estimate, se = _contrast(stock, terms)
+    # Version 24 pays a candidate for its slower lifetime. Pristine T judges only the last lifetime's text, so the mean
+    # paid half the gain of a lifetime that was fast because nothing judged it (readiness review, owner 2026-11-28).
+    estimate, se = _contrast(stock, [max(terms)] if prices is not None else terms)
     share = 0.8 if look == boots else 0.1 if look == boots - 1 else 0.05
     z = NormalDist().inv_cdf(1 - error_rate * share)
     ratio, required, lower = math.exp(estimate), math.exp(z * se), math.exp(estimate - z * se)

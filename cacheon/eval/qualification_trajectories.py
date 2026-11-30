@@ -13,10 +13,18 @@ if TYPE_CHECKING:
     from cacheon.eval.qualification import QualificationProfile
     from cacheon.eval.reference_quality import RawRolloutEvidence
 
+from cacheon.eval.oci_request_input import sampling_seed
 from cacheon.eval.qualification import QualificationError, SelectionReceipt
 from cacheon.eval.reference_protocol import ReferencePromptInput, ReferenceRoleInput
 from cacheon.eval.scoring import marginal_workload_digest
+from cacheon.seams import SEEDED_SAMPLING_ENV
 from cacheon.stack_identity import canonical_digest
+
+
+def _role_seed(plan):
+    """A timed batch's sampling seed where the plan's engine samples by seed, which the teacher then recomputes."""
+    seeded = plan.baseline.session_plan.engine_config.engine_env.get(SEEDED_SAMPLING_ENV) == "1"
+    return (lambda batch: sampling_seed(batch.nonce)) if seeded else (lambda batch: None)
 
 
 def source_digest(replay, root: str, outer: int, inner: int | None, load: int | None = None) -> str:
@@ -42,7 +50,8 @@ def prompt_pool(replay) -> dict[str, int]:
 
 def _load_pool(replay, load: int) -> dict[str, int]:
     result = {}
-    for index, session in enumerate(replay.slice.sessions[:replay.sessions_at(load)]):
+    start = replay.session_start(load)
+    for index, session in enumerate(replay.slice.sessions[start:start + replay.sessions_at(load)], start):
         path = replay.slice.directory / f"{index:03d}_{session.id}.json"
         trace = json.loads(path.read_text())
         counts = [0, 0]
@@ -76,8 +85,7 @@ def _window(directory: Path, replay, load: int) -> Path:
 def _window_start(arm, replay, load: int) -> int:
     """Index of a load's first timed request in a lifetime: warm-up, the top load's warm windows, earlier loads."""
     first = arm.session_plan.warmup_count + arm.session_plan.replay.warm_windows * replay.slice.turns(replay.sessions)
-    return first + sum(replay.windows * replay.slice.turns(replay.sessions_at(earlier))
-                       for earlier in replay.loads[:replay.loads.index(load)])
+    return first + sum(replay.windows * replay.turns_at(earlier) for earlier in replay.loads[:replay.loads.index(load)])
 
 
 def _frame(prompt):
@@ -101,6 +109,16 @@ def selected_frames(lifecycle):
     return tuple((item.prompt_digest, [{"output_ids": list(role.output_ids),
                    "top_logprobs": [[] for _ in role.output_ids]} for role in item.roles])
                  for item in lifecycle.crossover.reference_inputs)
+
+
+def _teacher_role_inputs(lifecycle):
+    """Each selected prompt's per-role prompt IDs and seed for pristine T; the baseline's is the shared prompt, sent once.
+
+    Sent again as its role input, 128 of Inkling's 64K-token turns averaged 125 MiB and one draw in nine passed
+    MAX_REQUEST_BYTES after a speed PASS and its audit (2026-11-29). The worker scores a role without IDs on the shared prompt.
+    """
+    return {item.prompt_digest: tuple((() if not at and role.input_ids == item.input_ids else role.input_ids, role.seed)
+                                      for at, role in enumerate(item.roles)) for item in lifecycle.crossover.reference_inputs}
 
 
 def _source_rows(replay, directory: Path, batches, load: int):
@@ -168,7 +186,7 @@ def stock_rollouts(evidence):
 
 def _timed_rows(execution, arm, replay, load: int):
     first = _window_start(arm, replay, load)
-    return execution.session.batches[first:first + replay.slice.turns(replay.sessions_at(load))]
+    return execution.session.batches[first:first + replay.turns_at(load)]
 
 
 def _matched(rows, compared, pool):
@@ -212,16 +230,17 @@ def create_controls(value, reference, candidate, candidate_directory, candidate_
         ),
     )
     if replay.slice.loader == "multi_turn_tokens":
+        seed = _role_seed(plan)
         role_maps = ({}, {}, {})
         for load in quality_loads(replay):
-            sessions = replay.sessions_at(load)
+            sessions, start = replay.sessions_at(load), replay.session_start(load)
             for role_map, joined in zip(role_maps, (stock, compared, control)):
                 outputs = {
                     (s.id, ordinal): tuple(joined[source_digest(replay, s.id, ordinal, None, load)].evidence.prompts[0].output_ids)
-                    for s in replay.slice.sessions[:sessions] for ordinal in range(s.main_turns)
+                    for s in replay.slice.sessions[start:start + sessions] for ordinal in range(s.main_turns)
                 }
                 for (root_id, ordinal), ids in reconstruct_turn_inputs(
-                    replay.slice, sessions, outputs, feedback=replay.feedback_turns,
+                    replay.slice, sessions, outputs, feedback=replay.feedback_turns, start=start,
                 ).items():
                     role_map[source_digest(replay, root_id, ordinal, None, load)] = ids
         result = []
@@ -237,6 +256,7 @@ def create_controls(value, reference, candidate, candidate_directory, candidate_
                     tuple(batch.evidence.prompts[0].output_ids),
                     ((),) * len(batch.evidence.prompts[0].output_ids),
                     ids if per_role else (),
+                    seed(batch),
                 )
                 for batch, ids in zip(role_batches, role_ids)
             )
@@ -286,7 +306,7 @@ def validate_controls(evidence, plan, stock_arm):
     for role, arm in enumerate((stock_arm, plan.candidate)):
         timed = {index for load in quality_loads(replay) for index in range(
             _window_start(arm, replay, load),
-            _window_start(arm, replay, load) + replay.slice.turns(replay.sessions_at(load)))}
+            _window_start(arm, replay, load) + replay.turns_at(load))}
         if {pair[role + 1] for pair in pairs} != timed:
             raise QualificationError("replay source pairs do not cover the timed requests exactly")
     joined = {key: (rows[0][b], rows[1][c]) for key, b, c in pairs}
@@ -299,9 +319,10 @@ def validate_controls(evidence, plan, stock_arm):
     keys = tuple(row.prompt_digest for row in evidence.reference_inputs)
     if keys != tuple(sorted(set(keys))) or not set(keys) <= pool.keys():
         raise QualificationError("selected replay controls are not unique source prompts")
+    seed = _role_seed(plan)
     # A stored control is a timed answer of the second stock pair; a bracket's are checked with its session.
     stored = None if evidence.baseline_execution is not None else {
-        (row.input_ids_sha256, tuple(row.evidence.prompts[0].output_ids))
+        (row.input_ids_sha256, tuple(row.evidence.prompts[0].output_ids), seed(row))
         for load in quality_loads(replay) for row in _timed_rows(control, stock_arm, replay, load)}
     for prompt in evidence.reference_inputs:
         baseline, candidate = joined[prompt.prompt_digest]
@@ -312,9 +333,10 @@ def validate_controls(evidence, plan, stock_arm):
             or prompt.roles[1].output_ids != candidate.evidence.prompts[0].output_ids
             or (base_sha,) != baseline.input_ids_sha256
             or (cand_sha,) != candidate.input_ids_sha256
+            or (prompt.roles[0].seed, prompt.roles[1].seed) != (seed(baseline), seed(candidate))
             or any(any(role.supports) for role in prompt.roles)
             or (stored is not None
-                and ((ctrl_sha,), tuple(prompt.roles[2].output_ids)) not in stored)):
+                and ((ctrl_sha,), tuple(prompt.roles[2].output_ids), prompt.roles[2].seed) not in stored)):
             raise QualificationError("selected reference inputs differ from their timed replay requests")
 
 
@@ -342,5 +364,6 @@ def _rollout(
         ent = None if ent_val is None else owner.target_nll_from_f32(-ent_val)
         tokens.append(owner.RawTokenEvidence(
             position, output_id, owner.target_nll_from_f32(teacher.target_logprob), None, None, ent,
+            None if role_input.seed is None else teacher.true_argmax_token_id,
         ))
     return owner.RawRolloutEvidence(tuple(tokens), ())

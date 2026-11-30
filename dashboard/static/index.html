@@ -560,7 +560,7 @@ async function viewWinners() {
     return `<tr class="clickable${w.waiting_for_queue ? " waiting-winner" : ""}" onclick="openDetail('${w.reservation_id}')">
     <td><code title="${esc(w.reservation_id)}">${esc(short(w.reservation_id, 12))}</code>${w.waiting_for_queue ? '<div><span class="pill mute">Potential winner</span></div>' : ""}</td>
     <td style="overflow-wrap:anywhere;min-width:110px"><b>${esc(w.target_id)}</b><div class="muted small">${esc(w.target_summary)}</div><span class="pill info">${esc(w.competition)}</span></td>
-    <td>${w.improvement_pct != null ? `<b>+${w.improvement_pct.toFixed(2)}%</b>` : "—"}
+    <td>${w.improvement_pct != null ? `<b>+${w.improvement_pct.toFixed(2)}%</b>${estimateMark(w)}` : "—"}
         <div class="muted small">${w.result ? neededLine(w.result) : ""}
         ${w.speedup_reproduction ? `${w.speedup_primary.toFixed(5)}× primary · ${w.speedup_reproduction.toFixed(5)}× repro` : ""}</div></td>
     <td>${rewardComparison(w)}</td>
@@ -966,7 +966,7 @@ function renderArenas() {
     return `<span class="pill ${status.tone}" title="${esc(status.detail)}">${esc(s.label)}: ${esc(status.label)} <span title="${esc(basis)}">· ${esc(weight)}</span></span>`;
   }).join(" ") + (arenas.length ? '<span> Reward offer is global. Sponsorship revenue, evaluation fees/credits, and miner alpha rewards are separate.</span>' : "");
   const current = arenas.find(s => s.key === arena);
-  if (current) $("#arena-status").innerHTML += `<strong> ${esc(current.label)}: ${esc(current.weights_status)}</strong>`;
+  if (current) $("#arena-status").innerHTML += `<strong> ${esc(current.label)}: ${esc(current.weights_status)}</strong>${current.scale_note ? ` <span>${esc(current.scale_note)}</span>` : ""}`;
   if (arenas.length) $("#arena-status").innerHTML += `<span class="muted" title="Target settings refresh with the dashboard every 15 seconds.">Targets checked ${esc(arenasCheckedAt)} · refreshes every 15s</span>`;
 }
 $("#arena-select").onchange = async e => {

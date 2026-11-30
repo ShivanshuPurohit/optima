@@ -25,7 +25,7 @@ import sys
 # table (cacheon/seams.py), so adding a seam there is the only edit. seams.py is stdlib-only
 # (no torch/sglang), safe to import at interpreter startup. seam.activate() installs
 # whatever is loaded.
-from cacheon.seams import TARGET_MODULES as _TARGETS
+from cacheon.seams import SEEDED_MODULES as _SEEDED, SEEDED_SAMPLING_ENV, TARGET_MODULES as _TARGETS
 
 _ENTROPY_TARGET = "sglang.srt.layers.logprob_processor"
 
@@ -84,15 +84,30 @@ def _install_teacher_entropy(mod) -> None:
     mod._cacheon_entropy_wrapped = True
 
 
-def _wrap_loader(loader, *, entropy: bool = False):
+def _install_seeded(mod) -> None:
+    from cacheon.integrations import sglang_seeded
+
+    sglang_seeded.install(mod)
+
+
+def _hooks(fullname: str) -> list:
+    """What to run on ``fullname`` once it has loaded. The teacher's entropy goes on before its seeded pick, which
+    hands that hook the top logprobs it reads."""
+    hooks = [lambda _module: _run_activate()] if fullname in _TARGETS else []
+    if fullname == _ENTROPY_TARGET and os.environ.get("CACHEON_TEACHER_ENTROPY") == "1":
+        hooks.append(_install_teacher_entropy)
+    if fullname in _SEEDED and os.environ.get(SEEDED_SAMPLING_ENV) == "1":
+        hooks.append(_install_seeded)
+    return hooks
+
+
+def _wrap_loader(loader, hooks: list):
     orig_exec = loader.exec_module
 
     def exec_module(module):
         orig_exec(module)
-        if entropy:
-            _install_teacher_entropy(module)
-        else:
-            _run_activate()
+        for hook in hooks:
+            hook(module)
 
     loader.exec_module = exec_module
     return loader
@@ -100,8 +115,8 @@ def _wrap_loader(loader, *, entropy: bool = False):
 
 class _SeamFinder(importlib.abc.MetaPathFinder):
     def find_spec(self, fullname, path=None, target=None):
-        is_entropy = fullname == _ENTROPY_TARGET and os.environ.get("CACHEON_TEACHER_ENTROPY") == "1"
-        if fullname not in _TARGETS and not is_entropy:
+        hooks = _hooks(fullname)
+        if not hooks:
             return None
         # Resolve SGLang through the standard path machinery instead of walking
         # ``sys.meta_path`` ourselves: PathFinder honors the normal filesystem
@@ -109,7 +124,7 @@ class _SeamFinder(importlib.abc.MetaPathFinder):
         # re-entering this seam finder.
         spec = importlib.machinery.PathFinder.find_spec(fullname, path, target)
         if spec is not None and spec.loader is not None:
-            spec.loader = _wrap_loader(spec.loader, entropy=is_entropy)
+            spec.loader = _wrap_loader(spec.loader, hooks)
         return spec
 
 
@@ -117,8 +132,9 @@ def install() -> None:
     if any(t in sys.modules for t in _TARGETS):
         # Something already imported (e.g. re-entry); patch what's available now.
         _run_activate()
-    if os.environ.get("CACHEON_TEACHER_ENTROPY") == "1" and _ENTROPY_TARGET in sys.modules:
-        _install_teacher_entropy(sys.modules[_ENTROPY_TARGET])
+    for name in (_SEEDED | {_ENTROPY_TARGET}) & sys.modules.keys():
+        for hook in _hooks(name):
+            hook(sys.modules[name])
     if not any(isinstance(f, _SeamFinder) for f in sys.meta_path):
         sys.meta_path.insert(0, _SeamFinder())
 

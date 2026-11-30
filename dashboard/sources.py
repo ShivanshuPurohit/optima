@@ -33,12 +33,14 @@ class DashboardSource:
     checkpoint: dict | None
     slug: str = ""
     submissions_open: bool = True
+    scale_estimates: dict | None = None
 
     def public(self):
         """Expose labels and reward status, never operator filesystem coordinates."""
         return {"key": self.key, "slug": self.slug or self.key,
                 "label": self.label, "model": self.model,
                 "submissions_open": self.submissions_open,
+                "scale_note": (self.scale_estimates or {}).get("note"),
                 "weights_status": "included in global offer" if self.weights_included
                 else "weights off / not yet in served vector"}
 
@@ -98,11 +100,19 @@ def load_sources(path, network, netuid, enrich):
         raise ValueError("enrichment cache cannot be an intake database")
     result, databases, caches, private_roots = {}, set(), set(), []
     for row in raw["sources"]:
-        if set(row) - {"submissions_open"} != {"key", "slug", "label", "model", "paths", "cache", "evidence_roots",
-                                               "cutoff_reservation", "processes", "weights_included", "checkpoint"}:
+        if set(row) - {"submissions_open", "scale_estimates"} != {
+                "key", "slug", "label", "model", "paths", "cache", "evidence_roots", "cutoff_reservation", "processes",
+                "weights_included", "checkpoint"}:
             raise ValueError("dashboard source fields do not match")
         if type(row.get("submissions_open", True)) is not bool:
             raise ValueError("submissions_open must be a boolean")
+        scale = row.get("scale_estimates")
+        if scale is not None and (
+                type(scale) is not dict or set(scale) != {"note", "speedups"} or not isinstance(scale["note"], str)
+                or not scale["note"] or type(scale["speedups"]) is not dict or not scale["speedups"]
+                or any(not re.fullmatch(r"[0-9a-f]{64}", rid) or type(speedup) not in (int, float) or not 0 < speedup < 100
+                       for rid, speedup in scale["speedups"].items())):
+            raise ValueError("scale_estimates need a note and a positive speedup per reservation id")
         key, slug = row["key"], row["slug"]
         if not isinstance(key, str) or not re.fullmatch(r"[a-z][a-z0-9_-]{0,63}", key) or key in result:
             raise ValueError("dashboard source keys must be unique")
@@ -128,7 +138,7 @@ def load_sources(path, network, netuid, enrich):
                       ENRICHER=Enrichment(cache, network, netuid))
         result[key] = DashboardSource(key, row["label"], row["model"], values,
                                       row["processes"], row["weights_included"], row["checkpoint"], slug,
-                                      row.get("submissions_open", True))
+                                      row.get("submissions_open", True), scale)
         databases.add(db)
         caches.add(cache.resolve())
         private_roots.append(private)
@@ -254,6 +264,36 @@ def _fee_summary(rows):
             "by_fee": [{"fee_tao": fee / 1e9, "count": n} for fee, n in sorted(by_fee.items(), reverse=True)]}
 
 
+_SPEEDUPS = ("speedup", "speedup_primary", "speedup_reproduction")
+
+
+def _show_on_current_scale(row, estimates):
+    """List a result measured on a retired scale at the operator's estimate for the current one.
+
+    A commission that changes what the speedup measures re-times only the last winner (2026-11-29: Inkling's 2.15x
+    winner read 1.4x under policy 24 while earlier rows still listed 1.7x to 2.1x). The measured number stays in
+    ``measured_speedup`` and the retained attempt is untouched; settlement and pay never read this.
+    """
+    own = estimates.get(row.get("reservation_id"))
+    if own is not None:
+        for part in (row, row.get("result"), row.get("settlement")):
+            measured = [part[name] for name in _SPEEDUPS if part.get(name)] if type(part) is dict else []
+            if measured:
+                part.update({name: own for name in _SPEEDUPS if part.get(name)},
+                            measured_speedup=measured[0], scale_estimate=True)
+                if part.get("improvement_pct") is not None:
+                    part["improvement_pct"] = (own - 1) * 100
+    for pay in (row, row.get("reward"), row.get("settlement")):
+        if type(pay) is not dict or not pay.get("previous_best_speedup"):
+            continue
+        previous = estimates.get(pay.get("previous_best_reservation_id"))
+        if previous is not None:
+            pay["previous_best_speedup"] = previous
+        if (own is not None and pay.get("relative_improvement_pct") is not None
+                and (previous is not None or pay.get("previous_best_reservation_id") is None)):
+            pay["relative_improvement_pct"] = (own / pay["previous_best_speedup"] - 1) * 100
+
+
 def qualify_response(payload, source):
     """Keep source-qualified links through detail, recovery and delayed downloads."""
     if isinstance(payload, list):
@@ -263,6 +303,8 @@ def qualify_response(payload, source):
             return payload + ("&" if "?" in payload else "?") + urlencode({"arena": source.key})
         return payload
     result = {key: qualify_response(item, source) for key, item in payload.items()}
+    if source.scale_estimates:
+        _show_on_current_scale(result, source.scale_estimates["speedups"])
     if "reservation_id" in result:
         result["source"] = source.key
     if not source.weights_included:

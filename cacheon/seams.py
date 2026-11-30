@@ -133,3 +133,16 @@ def admit(tree, op, *, error: type[Exception]) -> None:
 
 # The modules whose import should trigger seam installation (consumed by bootstrap).
 TARGET_MODULES = frozenset(a.target_module for a in SEAM_ADAPTERS)
+
+# Not seams: no bundle reaches them. Where ``cacheon.integrations.sglang_seeded`` makes a sealed engine's sampling a
+# function of each request's seed (batch seeds, the draft's noise and its staging, the speculative accept) and has
+# the teacher recompute it (scored rows' positions, then their picks). Installed only under SEEDED_SAMPLING_ENV.
+SEEDED_SAMPLING_ENV = "CACHEON_SEEDED_SAMPLING"
+SEEDED_MODULES = frozenset({
+    "sglang.srt.sampling.sampling_batch_info",
+    "sglang.kernels.ops.speculative.dspark.markov_sample",
+    "sglang.srt.speculative.dspark_components.dspark_draft",
+    "sglang.srt.speculative.dspark_components.dspark_verify",
+    "sglang.srt.layers.logits_processor",
+    "sglang.srt.layers.logprob_processor",
+})

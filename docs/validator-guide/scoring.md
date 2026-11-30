@@ -89,6 +89,11 @@ same single-lane boot statistics without changing policies 20–23:
   (`service_revenue_zero`). Each load's 95th-percentile TTFT is hard-gated at
   `contract.ttft_bound_s` (`service_ttft_not_met`) on both `open_reference` and
   candidate reads.
+- A candidate's speedup is its slower lifetime's ratio against the reference
+  mean, with that lifetime's variance. Pristine T judges only the last
+  lifetime's text, so the mean of both paid half the gain of a lifetime that
+  was fast because nothing judged it. The per-load guard, the attainment bound
+  and the per-load gates still pool both lifetimes.
 - `decode_p10_floors` enforces a hard 10th-percentile per-user decode floor per
   load (`service_tail_floor_not_met`) so a candidate cannot sacrifice slow-tail
   users to lift the median.
@@ -99,7 +104,31 @@ same single-lane boot statistics without changing policies 20–23:
   `entropy_residual` ($-\log p_t(y_t) - H(p_t)$) calibration
   (`MetricCalibration(..., two_sided=True)`) so Pristine `T` rejects both
   degraded outputs and greedy/logit-sharpening cheats that lower teacher NLL
-  (`.lower_bound`) to inflate draft acceptance.
+  (`.lower_bound`) to inflate draft acceptance. The candidate's
+  `entropy_residual` bound is on the mean over graded tokens: each selected
+  prompt counts by its token count, because speed is earned per generated token
+  and one vote per prompt lets short turns set the noise. A mean alone can be
+  balanced: sharpened sampling offset by a few improbable tokens reads zero. An
+  arena therefore also seals `tail_rate` and `tail_excess_nll` two-sided at a
+  low tail threshold, where sharpening shows as the missing tail.
+- A seeded arena (`CACHEON_SEEDED_SAMPLING` in its sealed engine environment)
+  also seals `pick_mismatch`. The metrics above grade a distribution, and
+  tokens sampled fairly at another time meet them. A seeded engine instead
+  serves each sampled token as the request's seeded pick, the argmax of the
+  logits plus noise that is a function of the request's seed, the position and
+  the token, with or without speculation. The host derives the seed from the
+  nonce it draws for the request, Pristine `T` reports the same pick for every
+  graded position, and `pick_mismatch` is the share of served tokens that are
+  not it. The candidate is bound on its difference from stock, prompt by
+  prompt; stock's own rate is held to the envelope outright, so a stock engine
+  that stopped sampling by seed voids the run instead of grading candidates
+  against itself. That mean passes a few turns that were not drawn by their
+  seeds, so the arena may seal `pick_excess` beside it: a turn's misses beyond
+  half of what a fresh draw of the same tokens would miss, which is the sum
+  over its graded tokens of one minus the reference's probability of the
+  served token. A seeded engine misses about a tenth of that sum and text drawn
+  at any other time all of it, so the value is zero on nearly every honest turn
+  and large on a stored one. It is bound the same way.
 
 The exact thresholds come from a frozen `CalibrationManifest` bound to the
 measured reference, arena, runtime, model, hardware, workload, and verifier.

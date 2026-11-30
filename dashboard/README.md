@@ -41,7 +41,12 @@ credit-funded details show the covered amount without inventing a transaction.
 In the `CACHEON_DASH_SOURCES` JSON, each source may set `submissions_open: false`
 to show a closed arena; omission means open. Closed arenas carry a `(closed)`
 label in the selector and their history stays readable. This is display
-configuration only and does not change intake admission or rewards. A pair stage
+configuration only and does not change intake admission or rewards. When a
+commission changes what the speedup measures, a source may set
+`scale_estimates`: a `note` shown beside the arena and `speedups`, a map from
+reservation id to that result's estimated speedup on the current scale. Lists
+then show the estimate marked `est.` and keep the measured number as
+`measured_speedup`; retained attempts, settlement and rewards do not read it. A pair stage
 whose image was built from a SGLang fork may place `sglang-build.json` beside its
 READY receipt (worker image, runtime digest, commit, version); the dashboard shows
 that commit instead of the image label and refuses metadata for another runtime.

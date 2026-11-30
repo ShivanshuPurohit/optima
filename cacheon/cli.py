@@ -23,7 +23,7 @@ import json
 import sys
 from pathlib import Path
 
-from cacheon.chain.eval_cost import PUBLISHED_EVAL_COST_TAO_RAO
+from cacheon.chain.eval_cost import EVAL_COST_WALLET, PUBLISHED_EVAL_COST_TAO_RAO
 from cacheon.manifest import all_declared_cuda_sources, load_manifest, resolve_source
 from cacheon.sandbox import scan_path
 
@@ -1336,10 +1336,7 @@ def cmd_chain_eval_cost(args: argparse.Namespace) -> int:
         EvalCostRequest,
         quote_eval_cost,
     )
-    from cacheon.chain.eval_cost_payment import (
-        current_eval_cost_block,
-        read_subnet_owner_coldkey,
-    )
+    from cacheon.chain.eval_cost_payment import current_eval_cost_block
 
     request = EvalCostRequest(
         netuid=args.netuid,
@@ -1347,7 +1344,6 @@ def cmd_chain_eval_cost(args: argparse.Namespace) -> int:
         content_hash=args.content_hash or "",
         target_id=args.target_id or "",
     )
-    destination = ""
     at_block = 0
     network = str(getattr(args, "network", "") or "")
     if network:
@@ -1355,11 +1351,7 @@ def cmd_chain_eval_cost(args: argparse.Namespace) -> int:
         from cacheon.chain.eval_cost import EvalCostFetchError
 
         try:
-            subtensor = chain.connect(network)
-            at_block = current_eval_cost_block(subtensor)
-            destination = read_subnet_owner_coldkey(
-                subtensor, args.netuid, block=at_block
-            )
+            at_block = current_eval_cost_block(chain.connect(network))
         except EvalCostFetchError as exc:
             print(f"REFUSED: {exc}")
             return 2
@@ -1367,7 +1359,7 @@ def cmd_chain_eval_cost(args: argparse.Namespace) -> int:
         request,
         policy=EvalCostPolicy(
             amount_rao=int(getattr(args, "eval_cost_tao_rao", PUBLISHED_EVAL_COST_TAO_RAO)),
-            destination=destination,
+            destination=EVAL_COST_WALLET,
         ),
         at_block=at_block,
     )
@@ -1376,9 +1368,7 @@ def cmd_chain_eval_cost(args: argparse.Namespace) -> int:
     print(f"asset:        {quote.asset}")
     print(f"instrument:   {quote.instrument}")
     print(f"amount_rao:   {quote.amount_rao}")
-    print(
-        f"destination:  {quote.destination or 'current subnet owner coldkey (resolved at payment)'}"
-    )
+    print(f"destination:  {quote.destination}")
     print(f"quote_ttl:    {quote.expires_block - quote.issued_block} blocks")
     print(
         "v1 quote ignores submission extras and stays valid through payment if "
@@ -2706,7 +2696,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--eval-cost-tao-rao",
         type=int,
         default=0,
-        help="required TAO transfer amount per admission; 0 disables the gate; 500000000 (0.5 TAO) matches the published v1 quote; destination is the current subnet owner coldkey",
+        help="required TAO transfer amount per admission; 0 disables the gate; 500000000 (0.5 TAO) matches the published v1 quote; destination is the published eval-cost wallet",
     )
     sp.add_argument(
         "--eval-cost-payment-window-blocks",

@@ -108,7 +108,8 @@ Remove `--once` to run continuously; `--interval` controls the delay between pas
 Chain-signing credentials, external evaluator commands, scoring policy, and weight
 publication belong to separate authorities and must not be added to the validator-loop
 service. Qualification and settlement run in the
-[standing CPU supervisor](#standing-cpu-supervisor).
+[standing CPU supervisor](#standing-cpu-supervisor). Run the intake under the arena
+image's Python minor version: admission parses bundle source with that interpreter.
 
 In daemon mode, `run_validator` contains pass-level validator faults. It logs the full
 exception, increases the sleep multiplier up to six times the configured interval, and

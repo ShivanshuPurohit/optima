@@ -263,11 +263,12 @@ def _deploy(tmp_path: Path, monkeypatch, supervisors, gateways) -> SimpleNamespa
                            key=PrivateKey(bytes.fromhex((root / "bundle-decryption.key").read_text())))
 
 
-def _source(tmp_path: Path, root: Path) -> dict:
+def _source(tmp_path: Path, root: Path, scale: dict | None = None) -> dict:
     """One plane as the production sources file names it."""
 
     validator = root / "validator"
-    return {"key": root.name, "slug": root.name, "label": root.name, "model": PROFILE.model,
+    return {**({} if scale is None else {"scale_estimates": scale}),
+            "key": root.name, "slug": root.name, "label": root.name, "model": PROFILE.model,
             "paths": {"db": str(validator / "intake.sqlite3"), "mission": str(validator),
                       "audit": str(validator / "chain-audit.jsonl"), "spool": str(root / "spool"),
                       "heartbeat": str(root / "spool" / "state" / "heartbeat.json"),
@@ -286,11 +287,12 @@ def _dashboards():
 
     started = []
 
-    def start(tmp_path: Path, deployed: SimpleNamespace):
+    def start(tmp_path: Path, deployed: SimpleNamespace, scale: dict | None = None):
         sources = tmp_path / "dashboard-sources.json"
         sources.write_text(json.dumps({"default": deployed.free.name,
                                        "weight_producer_config": str(deployed.producer.config),
-                                       "sources": [_source(tmp_path, r) for r in (deployed.free, deployed.paid)]}))
+                                       "sources": [_source(tmp_path, deployed.free, scale),
+                                                   _source(tmp_path, deployed.paid)]}))
         with socket.socket() as probe:
             probe.bind(("127.0.0.1", 0))
             port = probe.getsockname()[1]
@@ -444,6 +446,22 @@ def test_the_dashboard_serves_both_arenas_from_what_production_wrote(
     assert get("/api/payments")[1]["items"] == []
     assert [(row["source"], row["event_type"]) for row in get("/api/arena-events", None)[1]["items"]] == [
         ("arena-free", "STACK_TRANSITION"), ("arena-free", "ADOPTION"), ("arena-free", "CROWN")]
+
+    # A commission that changed what the speedup measures: listed rows show the operator's estimate for the current
+    # scale and keep the measured number; the retained attempt is untouched.
+    scaled = dashboards(tmp_path, deployed, {"note": "Earlier results are estimates on the current scale.",
+                                             "speedups": {ids["miner-pass"]: 1.03, ids["miner-fail"]: 0.99}})
+    (winner,) = scaled("/api/winners")[1]["items"]
+    assert (winner["speedup"], winner["measured_speedup"], winner["scale_estimate"]) == (1.03, 1.06, True)
+    assert winner["improvement_pct"] == winner["relative_improvement_pct"] == pytest.approx(3.0)
+    assert (winner["result"]["speedup"], winner["result"]["measured_speedup"]) == (1.03, passed["result"]["speedup"])
+    detail = scaled(f"/api/submissions/{ids['miner-pass']}")[1]
+    assert (detail["settlement"]["speedup_primary"], detail["settlement"]["relative_improvement_pct"]) == (
+        1.03, pytest.approx(3.0)) and detail["arena"]["scale_note"].startswith("Earlier results")
+    assert detail["qualification_attempts"][0]["speed"] == passed["qualification_attempts"][0]["speed"]
+    assert {row["hotkey"]: row["result"]["speedup"] for row in scaled("/api/submissions")[1]["items"]
+            if row["result"]} == {"miner-pass": 1.03, "miner-fail": 0.99}
+    assert get("/api/overview")[1]["arena"]["scale_note"] is None
 
 
 @pytest.mark.skipif(not Path("/proc").is_dir(), reason="the dashboard reads the process table from /proc")

@@ -821,12 +821,22 @@ Optional `flush_each_load: true` flushes device and host caches before every loa
 so lower loads do not inherit cached KV from earlier loads. Optional
 `load_sessions` maps each active concurrency `L` to an explicit resident session
 count `S >= L`, decoupling per-user interactive load from resident KV/HiCache
-pressure. Pre-tokenized `multi_turn_tokens` slices (`eval/multiturn_replay.py`)
+pressure. Each load then replays its own sessions, consecutive in the sealed order
+from the highest load down, so the slice holds at least the sum of the counts and
+no conversation opens at two loads: state a bundle keeps outside the flushed
+cache finds no prefix to reuse. Pre-tokenized `multi_turn_tokens` slices (`eval/multiturn_replay.py`)
 replay directly over the isolated session exchange without an external HTTP
 client, and optional `feedback_turns: true` appends each turn's actual generated
 output tokens into turn `t+1` so finish-time cache exploits cannot bypass real
 continuation prefixes; pristine T then scores per-role prompts over wire magic
 `ORQ4` using a graph-off, non-HiCache, non-speculative teacher configuration.
+The baseline's prompt is the shared one and travels once, so a request carries
+three prompts for every selected turn (12 bytes a prompt token) under the wire's
+128 MiB bound.
+A seeded arena sends `ORQ5`, which adds to each role the seed its request was
+sampled with (`sampling_seed` of the request's retained nonce); the evidence
+wire is unchanged, and the token it carried as the teacher's argmax is the
+teacher's seeded pick.
 Optional `max_work_seconds` bounds each boot's replay work; expiry aborts, never
 grades incomplete work. Optional `warm_windows` (1 or 2) replays that many whole
 windows untimed at the highest load before the sealed windows, each after its own

@@ -7,6 +7,8 @@ from typing import Any, Mapping, Sequence
 
 from cacheon.chain import _extrinsic_outcome
 from cacheon.chain.eval_cost import (
+    EVAL_COST_WALLET,
+    EVAL_COST_WALLET_FROM_BLOCK,
     EvalCostError,
     EvalCostFetchError,
     EvalCostPaymentProof,
@@ -23,8 +25,8 @@ from cacheon.chain.eval_cost import (
 def read_subnet_owner_coldkey(subtensor, netuid: int, *, block: int) -> str:
     """Return the subnet owner coldkey at ``block``.
 
-    This is the eval-cost destination. It is the metagraph ``owner_coldkey``,
-    not a miner-supplied wallet and not the owner-burn hotkey used for
+    Payments included before ``EVAL_COST_WALLET_FROM_BLOCK`` paid it. It is the
+    metagraph ``owner_coldkey``, not the owner-burn hotkey used for
     all-uncrowned weight projection.
     """
 
@@ -58,6 +60,14 @@ def read_subnet_owner_coldkey(subtensor, netuid: int, *, block: int) -> str:
     return owner
 
 
+def eval_cost_destination(subtensor, netuid: int, *, block: int, paid: str) -> str:
+    """Return the wallet a transfer to ``paid`` included at ``block`` had to pay."""
+
+    if paid == EVAL_COST_WALLET or block >= EVAL_COST_WALLET_FROM_BLOCK:
+        return EVAL_COST_WALLET
+    return read_subnet_owner_coldkey(subtensor, netuid, block=block)
+
+
 def pay_eval_cost_tao(
     subtensor,
     wallet,
@@ -84,9 +94,8 @@ def pay_eval_cost_tao(
     current = current_eval_cost_block(subtensor)
     if current < quote.issued_block or current > quote.expires_block:
         raise EvalCostError("eval-cost quote has expired")
-    owner = read_subnet_owner_coldkey(subtensor, request.netuid, block=current)
-    if owner != quote.destination:
-        raise EvalCostError("subnet owner changed; requote before paying")
+    if quote.destination != EVAL_COST_WALLET:
+        raise EvalCostError("eval-cost quote does not pay the published wallet")
     substrate = getattr(subtensor, "substrate", None)
     compose = getattr(substrate, "compose_call", None)
     send = getattr(subtensor, "sign_and_send_extrinsic", None)
@@ -231,10 +240,12 @@ def reopen_unused_eval_cost_payment(
         payment_block=payment_block,
         payment_extrinsic_index=payment_extrinsic_index,
     )
-    owner = read_subnet_owner_coldkey(subtensor, request.netuid, block=proof.block)
+    destination = eval_cost_destination(
+        subtensor, request.netuid, block=proof.block, paid=proof.destination
+    )
     reason = verify_eval_cost_payment(
         request=request,
-        policy=replace(policy, destination=owner),
+        policy=replace(policy, destination=destination),
         proof=proof,
         reveal_block=reveal_block,
     )

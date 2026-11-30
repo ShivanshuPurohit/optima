@@ -2,7 +2,7 @@
 
 Every turn's list value uses the validator-sealed ideal prefix-cache overlap, never the
 candidate's self-reported cache hits, so evicting prefixes can never inflate billable
-input revenue. Policy 24 scores unweighted ideal-cached list revenue per GPU-hour while
+input revenue. Policy 24 scores span seconds per unweighted ideal-cached list USD while
 enforcing per-user decode p50, tail decode p10, TTFT p95, and host-clocked streaming ITL
 p99 as hard per-load gates (measuring continuous quality weighting on 4×H200 stock boots
 on 2026-11-28 tripled boot SD from 0.64% to 1.98% and inflated bundle ratios by +16–21%).
@@ -62,10 +62,9 @@ class ApiPriceTable:
         return result
 
 
-def turn_list_value(record, prices: ApiPriceTable, *, ideal_cached: int | None = None) -> float:
+def turn_list_value(record, prices: ApiPriceTable) -> float:
     """Ideal USD list value of one turn using only validator-sealed prefix overlap."""
-    cached = record.ideal_cached_tokens if ideal_cached is None else ideal_cached
-    cached = 0 if cached is None else min(record.prompt_tokens, max(0, cached))
+    cached = min(record.prompt_tokens, max(0, record.ideal_cached_tokens or 0))
     uncached = record.prompt_tokens - cached
     return (
         uncached * prices.input_per_m
@@ -108,23 +107,18 @@ def itl_p99_s(reads: Sequence[object]) -> float | None:
     return _percentile(gaps, 0.99)
 
 
-def effective_revenue_summary(
-    records: Sequence[object], duration_s: float, *, prices: ApiPriceTable, contract=None, gpus: int = 1
-) -> tuple[float, float]:
-    """Return ``(cost_s_per_usd, usd_per_gpu_hr)`` over completed turns of ``records``.
+def effective_revenue_summary(records: Sequence[object], duration_s: float, prices: ApiPriceTable) -> float:
+    """Span seconds per list USD over the completed turns of ``records``.
 
     Revenue bills each completed turn at its validator-sealed ideal-cached list price without
     per-turn quality weighting; decode p50, tail decode p10, TTFT p95, and streaming ITL p99
-    are enforced as separate hard gates. ``cost_s_per_usd`` is ``math.inf`` when zero turns
-    completed cleanly so failed engines classify as FAIL rather than an infra error.
+    are enforced as separate hard gates. The cost is ``math.inf`` when zero turns completed
+    cleanly so failed engines classify as FAIL rather than an infra error.
     """
-    if duration_s <= 0 or gpus < 1:
+    if duration_s <= 0:
         raise ValueError("effective revenue span must be positive")
     list_usd = math.fsum(turn_list_value(r, prices) for r in records if r.status == "ok")
-    if list_usd <= 0.0:
-        return math.inf, 0.0
-    usd_per_gpu_hr = list_usd / (gpus * (duration_s / 3600.0))
-    return duration_s / list_usd, usd_per_gpu_hr
+    return duration_s / list_usd if list_usd > 0.0 else math.inf
 
 
 __all__ = [

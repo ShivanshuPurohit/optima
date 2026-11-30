@@ -421,7 +421,7 @@ retention, immutable worker publication, and copy disposition. Storage and loop 
 are `--intake-db`, `--private-root`, `--publication-root`, `--audit-log`,
 `--interval`, and `--once`. `--eval-cost-tao-rao` defaults to `0` (gate off);
 set `500000000` to require the published 0.5 TAO `transfer_keep_alive` to the
-current subnet owner coldkey per admission, and
+published eval-cost wallet per admission, and
 `--eval-cost-payment-window-blocks` to bound how old that transfer may be relative
 to the reveal. `--eval-cost-quote-ttl-blocks` (default 300, about one hour) is how long a quoted
 amount stays valid until the transfer is included. The transfer may precede the

@@ -23,6 +23,23 @@ the boundary (`ENGINE_ENV_KINDS`): the prefill/decode transport, NCCL and
 MegaMoE switches, the DeepSeek-V4.1 Engram and attention switches and the
 DFlash2 draft sampler, which SGLang reads from the environment rather than from
 its server arguments.
+
+One reviewed name is Cacheon's own. `CACHEON_SEEDED_SAMPLING=1` has
+`cacheon.bootstrap` install `cacheon/integrations/sglang_seeded.py` on the
+modules listed in `cacheon.seams.SEEDED_MODULES`, in every engine process of
+the arena, stock and candidate alike. SGLang samples by seed only without
+speculation; under DSpark it drafts with a server counter's noise and accepts
+by rejection sampling, which is a fair sample and no function of the seed. The
+integration gives every batch its requests' seeds, has the draft kernel draw
+the request's noise, accepts a drafted token when it is the target's seeded
+pick, and has input-logprob scoring report that pick in the place of the
+argmax. It refuses a sampled request that is not temperature 1 over the whole
+vocabulary with a seed, and an accept folded into the verify graph. These are
+attribute rebinds on pinned SGLang, not seams: a bump that moves
+`SamplingBatchInfo.from_schedule_batch`, `MarkovSampleStep.execute`,
+`DraftBlockProposer._run_forward`, `TargetVerifyExecutor.accept_and_finalize`,
+`LogitsMetadata.from_forward_batch`, `InputLogprobProcessor.forward` or
+`get_top_logprobs_chunk` fails the engine at import.
 A separate draft model (`speculative_draft_model_path`) is sealed as one
 directory under the model root, `/cacheon/input/model/<name>`, so the model
 manifest and content digest cover its bytes and the engine lifetime mounts
