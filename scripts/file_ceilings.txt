@@ -10,7 +10,7 @@ cacheon/chain/remote_worker_pod_service.py 1106
 cacheon/chain/remote_worker_request_plan.py 937
 cacheon/chain/remote_worker_spool.py 991
 cacheon/chain/weight_share.py 1481
-cacheon/cli.py 2849
+cacheon/cli.py 2839
 cacheon/engine_tree.py 1554
 cacheon/eval/b300_deployment.py 1267
 cacheon/eval/b300_qualification_deployment.py 918

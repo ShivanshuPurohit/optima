@@ -56,7 +56,7 @@ designates a version. Read the designated terms before signing. Ensure you own
 or can grant the required rights to every submitted source fragment.
 
 A plain `chain-submit` is hotkey-signed. Paying the eval cost with `--pay` also
-needs the coldkey: it transfers TAO to the current subnet owner coldkey and then
+needs the coldkey: it transfers TAO to the published eval-cost wallet and then
 commits a v2 payload that points at that transfer.
 
 ## Step-by-step commands
@@ -167,10 +167,11 @@ Then skip to [Inspect public chain state](#7-inspect-public-chain-state).
 
 ### 6. Submit — eval-cost gate on
 
-If the operator requires a TAO admission transfer, quote, dry-run `--pay`, then
-pay the current subnet owner coldkey and commit. The default quote is 0.5 TAO
-(500,000,000 rao). An arena with a different published quote takes
-`--eval-cost-tao-rao <rao>` on `chain-eval-cost` and every `chain-submit`.
+If the operator requires a TAO admission transfer, quote, dry-run `--pay`, then pay
+and commit. The transfer goes to `5CaNRu4dxJyfkMXzA8qMojj2WnesYc85RKKWrwBZsKqxrMSY`;
+from block 9,618,765 no other wallet is accepted, so update a release that still pays
+the subnet owner coldkey. The default quote is 0.5 TAO (500,000,000 rao); another
+quote takes `--eval-cost-tao-rao <rao>` on `chain-eval-cost` and every `chain-submit`.
 
 ```bash
 python -m cacheon.cli chain-eval-cost --netuid "$NETUID" --network "$NET"

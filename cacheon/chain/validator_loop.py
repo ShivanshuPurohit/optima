@@ -34,8 +34,8 @@ from cacheon.chain.eval_cost import (
     verify_eval_cost_payment,
 )
 from cacheon.chain.eval_cost_payment import (
+    eval_cost_destination,
     read_eval_cost_payment,
-    read_subnet_owner_coldkey,
 )
 from cacheon.chain.payload import decode_payload
 from cacheon.chain.publication import (
@@ -76,7 +76,7 @@ def _finalized_arrivals(
     netuid: int,
     eval_cost_policy: EvalCostPolicy,
     payment_lookup=None,
-    owner_lookup=None,
+    destination_lookup=None,
 ) -> tuple[FinalizedArrival, ...]:
     rows: list[FinalizedArrival] = []
     for reveal in snapshot.reveals:
@@ -104,7 +104,7 @@ def _finalized_arrivals(
                 netuid=netuid,
                 policy=eval_cost_policy,
                 payment_lookup=payment_lookup,
-                owner_lookup=owner_lookup,
+                destination_lookup=destination_lookup,
             )
         rows.append(
             FinalizedArrival(
@@ -130,7 +130,7 @@ def _eval_cost_invalid_reason(
     netuid: int,
     policy: EvalCostPolicy,
     payment_lookup,
-    owner_lookup,
+    destination_lookup,
 ) -> str:
     if ref.payment_block <= 0:
         return "missing_eval_cost_payment"
@@ -145,18 +145,18 @@ def _eval_cost_invalid_reason(
         ) from exc
     if proof is None:
         return "eval_cost_payment_invalid"
-    if owner_lookup is None:
-        raise EvalCostFetchError("eval-cost owner lookup is unavailable")
+    if destination_lookup is None:
+        raise EvalCostFetchError("eval-cost destination lookup is unavailable")
     try:
-        owner = owner_lookup(ref.payment_block)
+        destination = destination_lookup(ref.payment_block, proof.destination)
     except EvalCostFetchError:
         raise
     except Exception as exc:
         raise EvalCostFetchError(
-            f"cannot read subnet owner at payment block {ref.payment_block}: {exc}"
+            f"cannot read the destination at payment block {ref.payment_block}: {exc}"
         ) from exc
-    if not isinstance(owner, str) or not owner:
-        raise EvalCostFetchError("subnet owner coldkey is unavailable")
+    if not isinstance(destination, str) or not destination:
+        raise EvalCostFetchError("eval-cost destination is unavailable")
     request = EvalCostRequest(
         netuid=netuid, hotkey=ref.hotkey, content_hash=ref.content_hash
     )
@@ -164,7 +164,7 @@ def _eval_cost_invalid_reason(
         request=request,
         policy=EvalCostPolicy(
             amount_rao=policy.amount_rao,
-            destination=owner,
+            destination=destination,
             payment_window_blocks=policy.payment_window_blocks,
             quote_ttl_blocks=policy.quote_ttl_blocks,
         ),
@@ -276,8 +276,8 @@ def run_pass(
             payment_lookup=lambda block, index: read_eval_cost_payment(
                 subtensor, block, index
             ),
-            owner_lookup=lambda block: read_subnet_owner_coldkey(
-                subtensor, netuid, block=block
+            destination_lookup=lambda block, paid: eval_cost_destination(
+                subtensor, netuid, block=block, paid=paid
             ),
         )
         result.seen = len(arrivals)

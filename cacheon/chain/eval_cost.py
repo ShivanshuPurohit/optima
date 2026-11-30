@@ -7,13 +7,12 @@ in the on-chain remark. Later quote versions may inspect
 ``EvalCostRequest.submission`` without changing the transfer, remark, payload
 pointer, or intake consume-once machinery.
 
-The miner pays with ``Balances.transfer_keep_alive`` to the subnet owner
-coldkey at payment time, batched with ``System.remark_with_event``. The
-transfer may precede the reveal: intake consumes the pointer only when a
-reveal is reserved or deferred, so an unused payment can be attached to a
-later commit of the same proposal. Validators admit a paid reveal only after
-the remark binds that transfer to this exact proposal and the destination
-matches the owner at the inclusion block.
+The miner pays with ``Balances.transfer_keep_alive`` to ``EVAL_COST_WALLET``,
+batched with ``System.remark_with_event``. The transfer may precede the
+reveal: intake consumes the pointer only when a reveal is reserved or
+deferred, so an unused payment can be attached to a later commit of the same
+proposal. Validators admit a paid reveal only after the remark binds that
+transfer to this exact proposal and the destination is that wallet.
 """
 
 from __future__ import annotations
@@ -30,6 +29,11 @@ EVAL_COST_PAYMENT_DOMAIN = "cacheon.chain.eval-cost-payment.v1"
 EVAL_COST_ASSET = "tao"
 EVAL_COST_INSTRUMENT = "transfer_keep_alive"
 PUBLISHED_EVAL_COST_TAO_RAO = 500_000_000
+# Never a miner-supplied wallet. A payment included before EVAL_COST_WALLET_FROM_BLOCK may have paid the subnet owner
+# coldkey of its block, the rule it was made under; that branch and the owner lookup go once the block is one
+# payment window behind the finalized head.
+EVAL_COST_WALLET = "5CaNRu4dxJyfkMXzA8qMojj2WnesYc85RKKWrwBZsKqxrMSY"
+EVAL_COST_WALLET_FROM_BLOCK = 9_618_765
 DEFAULT_EVAL_COST_PAYMENT_WINDOW_BLOCKS = 7_200
 # ~1 hour at 12s blocks. Ridges freezes a payment quote for 3600s of wall time.
 DEFAULT_EVAL_COST_QUOTE_TTL_BLOCKS = 300
@@ -209,8 +213,7 @@ def quote_eval_cost(
     """Return the v1 published TAO cost frozen until ``at_block + quote_ttl``.
 
     Submission extras are ignored until a later quote version. The amount is
-    static from issuance through payment. The destination is the subnet owner
-    coldkey resolved at payment, not a miner-supplied wallet.
+    static from issuance through payment, and the policy names the destination.
     """
 
     if type(request) is not EvalCostRequest:
