@@ -148,6 +148,19 @@ registered tolerance.
 
 The exact rule is in [Audit outcomes](../validator-guide/fidelity.md#audit-outcomes).
 
+Every engine boot starts from a fresh compile cache that holds only the
+validator's warm seed, and the audit engine runs without CUDA graphs. Any
+compilation the bundle defers to its first call therefore runs inside the
+audit's first forward. That includes runtime nvcc builds, Triton or CuTe compiles,
+and `prepare` work. The timed run does not show this, because there the same work
+runs during graph-capture warmup, before the scheduler serves requests. SGLang's
+scheduler watchdog stops any forward that runs longer than its timeout: 300 s
+unless the arena's sealed engine template sets another value. The audit then never completes,
+so the bundle cannot qualify, however fast it was. Start long builds when the
+bundle is imported (a background thread works) or select the native prebuild
+with `rebuild.json`. Time a cold first request with a fresh cache and graphs
+off before submitting.
+
 A prefix-cache bundle is judged by content instead. In the candidate's arm, the validator
 checks that every page a served prefix points to holds the bytes the engine
 computed for that prefix. Serving other bytes, keeping pages across a flush,
@@ -211,6 +224,8 @@ model and cache slots it is assembled on, and there are none yet.
 3. It is your own work, and not derived from `cacheon_kernels/`.
 4. `check` in the arena image passes its audit and, for node bundles, shows
    captured execution on every claimed address and rank.
-5. You have a reason to believe it is faster than the baseline, not merely
+5. A cold first request with a fresh compile cache and CUDA graphs off finishes
+   well inside the arena's scheduler watchdog (300 s by default).
+6. You have a reason to believe it is faster than the baseline, not merely
    different.
-6. You have paid the submission cost — see [Submit on-chain](submitting.md).
+7. You have paid the submission cost — see [Submit on-chain](submitting.md).
