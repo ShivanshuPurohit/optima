@@ -297,12 +297,13 @@
 # Next deletion: the top-k distribution path in reference_quality.py, which the commission refuses for any arena.
 # operator.json leaves Git (2026-12-03, owner's order: a new node's pin table was a commit, push and new revision):
 # examples -156, root +1 (the ignore rule), docs +2/-2, scripts +2 (these 2 notes).
+# The miner guide states the eager audit's first-forward watchdog limit: docs +17/-2, scripts +1 (this note).
 (root) 1165
 .github 338
 cacheon 94547
 cacheon_kernels 936
 dashboard 4470
-docs 13850
+docs 13865
 examples 515
-scripts 4955
+scripts 4956
 tests 15445
