@@ -4,7 +4,7 @@ An arena is one sealed model, worker image, workload and lane width, served by
 one or more commissioned pairs on a node; a pair is the operator's name for one
 worker and the one lane it owns. The repository carries the operator
 that commissions a pair as tracked templates under `scripts/arena/`, with every
-arena-specific value in one `operator.json` beside the arena's inputs, and the
+arena-specific value in one local `operator.json` beside the arena's inputs, and the
 tools that produce the arena's own inputs: the prompt pools and authority, the
 retained image proof and the warm runtime seed. Bringing up an arena is
 therefore: write its inputs, build and retain, render the operator, review the
@@ -23,7 +23,7 @@ operator parameters:
 | `engine-config.json` | the sealed flag set the stock arm boots with |
 | `development-requests.json` | the public requests for `cacheon check` |
 | `README.md` | the model, draft and mount contract, and the measured boot bounds |
-| `operator.json` | the parameters in section 4 |
+| `operator.json` | the parameters in section 4; ignored by Git, so a new node's pin table is a local edit and a new render (its receipt records the operator), never a commit |
 
 Run `cacheon check` on the published worker image first: it proves that the
 node seal binds this model under CUDA-graph capture and replay (see

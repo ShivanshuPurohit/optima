@@ -237,7 +237,7 @@ success. A commissioned provider must construct the sealed replay speed
 work, audit, and pristine-T qualification work.
 
 The tracked operator that performs this commissioning for one worker, rendered
-per arena from its `operator.json`, is described in
+per arena from its local, untracked `operator.json`, is described in
 [Commissioning a new arena](new-arena.md).
 
 ## 8. Observe one complete reservation lifecycle
